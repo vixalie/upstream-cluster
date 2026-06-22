@@ -1,4 +1,5 @@
 import type { Upstream } from './types';
+import { markUpstreamHealth } from './db';
 
 const STRIP_RESPONSE_HEADERS = new Set([
   'transfer-encoding',
@@ -17,9 +18,18 @@ const PASS_THROUGH_RESPONSE_HEADERS = new Set([
   'cache-control',
 ]);
 
-export async function forwardRequest(req: Request, upstream: Upstream): Promise<Response> {
+export async function forwardRequest(
+  req: Request,
+  upstream: Upstream,
+  groupName?: string,
+): Promise<Response> {
   const url = new URL(req.url);
-  const upstreamUrl = new URL(url.pathname + url.search, upstream.base_url);
+  // ponytail: 分组路由 (/:group/v1/*) 需要 strip group 段再拼到 upstream.base_url
+  // default 组 (groupName === 'default') 时不做 strip
+  const path = groupName && groupName !== 'default'
+    ? url.pathname.replace(new RegExp(`^/${groupName}(/v1/.*)$`), '$1')
+    : url.pathname;
+  const upstreamUrl = new URL(path + url.search, upstream.base_url);
 
   const headers = buildRequestHeaders(req, upstream);
   const controller = new AbortController();
@@ -50,6 +60,9 @@ export async function forwardRequest(req: Request, upstream: Upstream): Promise<
       return new Response(null, { status: 502 });
     }
     console.error(`× error (${duration}ms) upstream: ${upstream.name}:`, err);
+    // 被动健康检查：网络错误时立即标记不健康
+    // ponytail: 仅网络错误触发，HTTP 4xx/5xx 不触发——防止 rate limit 等瞬时问题导致抖动
+    markUpstreamHealth(upstream.id, false, err instanceof Error ? err.message : String(err));
     return new Response(
       JSON.stringify({ error: { message: 'Upstream error', type: 'proxy_error', code: 502 } }),
       { status: 502, headers: { 'content-type': 'application/json' } },
@@ -72,6 +85,9 @@ function buildRequestHeaders(req: Request, upstream: Upstream): Headers {
   }
   if (upstream.api_key) {
     headers.set('authorization', `Bearer ${upstream.api_key}`);
+  } else {
+    // ponytail: upstream 无 api_key 时移除 Authorization，不透传 group key
+    headers.delete('authorization');
   }
   return headers;
 }

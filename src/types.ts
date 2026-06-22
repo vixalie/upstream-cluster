@@ -16,3 +16,16 @@ export type Upstream = {
   created_at: string;
   updated_at: string;
 };
+
+export type Group = {
+  name: string;
+  api_key: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type UpstreamUpdate = Pick<
+  Upstream,
+  'name' | 'base_url' | 'api_key' | 'weight' | 'priority' | 'is_active' | 'group' | 'health_check_path'
+>;
