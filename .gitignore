@@ -1031,6 +1031,7 @@ _site/
 Gemfile.lock
 
 # Project files
+.opencode/**
 *.db
 *.db-shm
 *.db-wal
