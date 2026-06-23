@@ -178,6 +178,10 @@ export function renderUpstreamTable(group?: string): string {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
             <span class="action-label">检查</span>
           </button>
+          <button type="button" :title="toggleLabel(${u.is_active})" @click="toggleActive('${escapeHtml(u.id)}', ${u.is_active === 1 ? 0 : 1})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18.36 6.64a9 9 0 11-12.73 0M12 2v10"/></svg>
+            <span class="action-label" x-text="toggleLabel(${u.is_active})"></span>
+          </button>
         </div>
       </td>
     </tr>`;

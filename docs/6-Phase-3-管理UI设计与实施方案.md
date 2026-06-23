@@ -14,6 +14,7 @@
 | 2026-06-23 | v2 | 修正：HTMX 端点职责澄清、密码/Token 存储策略修复、CSS 抽取共享、分组面板数据源补充、表单提交改用 Alpine.js、IP 绑定反向代理兼容 |
 | 2026-06-23 | v3 | 修正：AD-06 路由策略改为"页面路由优先"不必检查 Accept 头；登录页 Alpine.js 职责修正为 fetch 拦截而非传统表单提交；renderUpstreamTable 示例更新为 Alpine.js 操作；dashboard"全部检查"补充数据源说明 |
 | 2026-06-23 | v4 | 修正：登录成功响应从 302 改为 200 `{ ok: true }`，避免 fetch 跟随重定向导致 URL 不符问题 |
+| 2026-06-23 | v5 | 修正：实施审查反馈——`/admin/upstreams` 表格操作列补"启用/禁用"按钮 + `toggleActive` Alpine.js 函数（3.3 节）；删除三个 HTML 页面中无实际注销功能的"退出"链接（11 节）；删除过时的 Content-Type CSRF 豁免段（4.4 节） |
 
 ---
 
@@ -134,7 +135,7 @@
 | 路由 | 用途 | 返回 | 供哪个页面使用 |
 |------|------|------|--------------|
 | `GET /admin/_/stats` | 刷新统计数字 | 4 个 stat-card | dashboard |
-| `GET /admin/_/dashboard-body` | 刷新整个仪表板内容 | 统计行 + 分组面板 + 上游卡片 + 事件列表 | dashboard |
+| `GET /admin/_/dashboard-body` | 刷新整个仪表板内容 | 统计行 + 分组面板 + 上游卡片 | dashboard |
 | `GET /admin/_/upstream-table?group=` | 加载表格行 | `<tr>` 列表 | upstreams |
 | `GET /admin/_/group-tabs` | 加载分组 tab 按钮列表 | `<button>` 列表 | upstreams |
 
@@ -247,7 +248,7 @@
 - **搜索框：** 客户端过滤名称和 URL
 - **分组 tab：** 从服务端获取分组列表，点击切换过滤
 - **表格：** 名称、分组、URL、状态 badge、权重、优先级、最后检查时间、操作按钮
-- **操作按钮：** 编辑（跳转表单）、删除（确认弹窗）、手动检查
+- **操作按钮：** 编辑（跳转表单）、删除（确认弹窗）、手动检查、启用/禁用
 - **删除确认弹窗：** Alpine.js 模态
 
 **HTMX 职责：**
@@ -407,9 +408,6 @@ function requireAdminPage(req): Response | null {
 // 仍返回 401 JSON（脚本/curl 使用者看到 JSON 错误）
 ```
 
-**Content-Type CSRF 防护豁免（审查修正）：**
-登录端点 `POST /admin/login` 提交的是 HTML form（`application/x-www-form-urlencoded`），需要从 CSRF 的 Content-Type 检查中豁免。在路由层实现：如果请求路径为 `/admin/login`，跳过 Content-Type 检查。
-
 ### 4.5 登录动作
 
 ```
@@ -493,6 +491,7 @@ function renderUpstreamTable(group?: string): string {
           <a href="/admin/upstreams/new?id=${u.id}" ...>编辑</a>
           <button @click="confirmDelete('${u.id}', '${escapeHtml(u.name)}')" data-delete-target>删除</button>
           <button @click="checkSingle('${u.id}')">检查</button>
+          <button @click="toggleActive('${u.id}', ${u.is_active ? 0 : 1})">${u.is_active ? '禁用' : '启用'}</button>
         </div>
       </td>
     </tr>`;
@@ -657,6 +656,7 @@ return handleAdminRequest(req, url);
 5. 点击"编辑" → 跳转到表单页，数据预填
 6. 点击"删除" → 弹确认框 → 确认 → 行消失
 7. 点击"检查" → 状态刷新
+8. 点击"启用/禁用" → 切换 is_active → 5 秒内自动刷新反映新状态
 ```
 
 ### 9.4 表单
