@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UpStream · 总览</title>
+  <link rel="stylesheet" href="/admin/static/style.css">
+  <script defer src="/admin/static/alpine.min.js"></script>
+  <script defer src="/admin/static/htmx.min.js"></script>
+</head>
+<body>
+<div x-data="dashboardApp()" x-init="init" x-cloak>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span>Up<span style="color:var(--accent)">Stream</span></span>
+        <span class="badge">v1</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="/admin/" class="active">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
+          总览
+        </a>
+        <a href="/admin/upstreams">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M9 6V4M15 6V4M9 18v-2M15 18v-2"/></svg></span>
+          Upstreams
+        </a>
+        <a href="/admin/upstreams/new">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></span>
+          新增
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <span><span class="status-dot online"></span>代理运行中</span>
+        <div style="margin-top:4px;">
+          <span x-text="`${healthyCount}/${totalCount} 在线`"></span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <h2>总览</h2>
+        <div class="topbar-right">
+          <button class="topbar-btn" type="button" @click="refreshAll" :disabled="refreshing">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" :class="{ refreshing }"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 013.51 15"/></svg>
+            全部检查
+          </button>
+          <a href="/admin/login" class="topbar-btn">退出</a>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="dashboard-main"
+          hx-get="/admin/_/dashboard-body"
+          hx-trigger="load, every 5s"
+          hx-swap="innerHTML">
+          <div style="text-align:center;color:var(--muted);padding:var(--space-8);">加载中…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// ponytail: HTMX 注入 DOM 后 Alpine.js 不会自动重新扫描，手动 init 新元素
+document.body.addEventListener('htmx:afterSwap', (e) => {
+  if (e.target.classList.contains('dashboard-main') && window.Alpine) {
+    window.Alpine.initTree(e.target);
+  }
+});
+
+function dashboardApp() {
+  return {
+    refreshing: false,
+    upstreams: [],
+    get healthyCount() { return this.upstreams.filter(u => u.healthy === 1).length; },
+    get totalCount() { return this.upstreams.length; },
+
+    async init() {
+      await this.refreshList();
+    },
+
+    async refreshList() {
+      try {
+        const resp = await fetch('/admin/_/upstream-list', { credentials: 'include' });
+        if (resp.ok) {
+          this.upstreams = await resp.json();
+        }
+      } catch {}
+    },
+
+    async refreshAll() {
+      if (this.refreshing) return;
+      this.refreshing = true;
+      try {
+        const checks = this.upstreams
+          .filter(u => u.is_active === 1)
+          .map(u => fetch(`/admin/upstreams/${encodeURIComponent(u.id)}/check`, {
+            method: 'POST',
+            credentials: 'include',
+          }).catch(() => null));
+        await Promise.allSettled(checks);
+        await this.refreshList();
+        htmx.trigger('.dashboard-main', 'htmx:refresh');
+      } finally {
+        this.refreshing = false;
+      }
+    },
+  };
+}
+</script>
+</body>
+</html>

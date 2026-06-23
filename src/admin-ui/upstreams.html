@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UpStream · 管理</title>
+  <link rel="stylesheet" href="/admin/static/style.css">
+  <script defer src="/admin/static/alpine.min.js"></script>
+  <script defer src="/admin/static/htmx.min.js"></script>
+</head>
+<body>
+<div x-data="upstreamsApp()" x-init="init" x-cloak>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span>Up<span style="color:var(--accent)">Stream</span></span>
+        <span class="badge">v1</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="/admin/">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
+          总览
+        </a>
+        <a href="/admin/upstreams" class="active">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M9 6V4M15 6V4M9 18v-2M15 18v-2"/></svg></span>
+          Upstreams
+        </a>
+        <a href="/admin/upstreams/new">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></span>
+          新增
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <span><span class="status-dot online"></span>代理运行中</span>
+        <div style="margin-top:4px;">
+          <span x-text="`${healthyCount}/${totalCount} 在线`"></span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <h2>Upstream 列表</h2>
+        <div class="topbar-right">
+          <button class="topbar-btn" type="button" @click="refreshAll" :disabled="refreshing">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" :class="{ refreshing }"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 013.51 15"/></svg>
+            全部检查
+          </button>
+          <a href="/admin/login" class="topbar-btn">退出</a>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="table-wrap">
+          <div class="table-toolbar">
+            <div class="table-toolbar-left">
+              <input class="search-input" type="text" placeholder="搜索名称或 URL…" x-model="searchQuery">
+              <div class="group-tabs">
+                <button type="button" class="group-tab" :class="{ active: selectedGroup === null }" @click="selectGroup(null)">全部</button>
+                <template x-for="g in groups" :key="g">
+                  <button type="button" class="group-tab" :class="{ active: selectedGroup === g }" @click="selectGroup(g)" x-text="g"></button>
+                </template>
+              </div>
+            </div>
+            <div class="table-toolbar-right">
+              <a href="/admin/upstreams/new" class="btn-sm btn-primary">+ 新增</a>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>分组</th>
+                <th>URL</th>
+                <th>状态</th>
+                <th>权重</th>
+                <th>优先级</th>
+                <th>最后检查</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="upstream-tbody"
+              hx-get="/admin/_/upstream-table"
+              :hx-get="`/admin/_/upstream-table${selectedGroup ? '?group=' + encodeURIComponent(selectedGroup) : ''}`"
+              hx-trigger="every 5s"
+              hx-swap="innerHTML">
+              <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <template x-if="deleteTarget">
+          <div class="modal-overlay" @click.self="deleteTarget = null">
+            <div class="modal-box">
+              <h3>确认删除</h3>
+              <p x-text="`确定要删除「${deleteTarget.name}」吗？此操作为软删除，历史数据将保留。`"></p>
+              <div class="modal-actions">
+                <button class="btn-cancel" type="button" @click="deleteTarget = null">取消</button>
+                <button class="btn-save" type="button" style="background:var(--danger);border-color:var(--danger);" @click="doDelete">删除</button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// ponytail: HTMX 注入 DOM 后 Alpine.js 不会自动重新扫描，手动 init 新元素
+document.body.addEventListener('htmx:afterSwap', (e) => {
+  if (e.target.id === 'upstream-tbody' && window.Alpine) {
+    window.Alpine.initTree(e.target);
+  }
+});
+
+function upstreamsApp() {
+  return {
+    searchQuery: '',
+    selectedGroup: null,
+    deleteTarget: null,
+    refreshing: false,
+    upstreams: [],
+    groups: [],
+    get healthyCount() { return this.upstreams.filter(u => u.healthy === 1).length; },
+    get totalCount() { return this.upstreams.length; },
+
+    async init() {
+      await this.refreshList();
+    },
+
+    async refreshList() {
+      try {
+        const resp = await fetch('/admin/_/upstream-list', { credentials: 'include' });
+        if (resp.ok) {
+          this.upstreams = await resp.json();
+          this.groups = [...new Set(this.upstreams.map(u => u.group))].sort();
+        }
+      } catch {}
+    },
+
+    selectGroup(g) {
+      this.selectedGroup = g;
+      const url = g ? `/admin/_/upstream-table?group=${encodeURIComponent(g)}` : '/admin/_/upstream-table';
+      htmx.ajax('GET', url, { target: '#upstream-tbody', swap: 'innerHTML' });
+    },
+
+    async refreshAll() {
+      if (this.refreshing) return;
+      this.refreshing = true;
+      try {
+        const checks = this.upstreams
+          .filter(u => u.is_active === 1)
+          .map(u => fetch(`/admin/upstreams/${encodeURIComponent(u.id)}/check`, {
+            method: 'POST',
+            credentials: 'include',
+          }).catch(() => null));
+        await Promise.allSettled(checks);
+        await this.refreshList();
+      } finally {
+        this.refreshing = false;
+      }
+    },
+
+    async confirmDelete(id, name) {
+      this.deleteTarget = { id, name };
+    },
+
+    async doDelete() {
+      if (!this.deleteTarget) return;
+      const id = this.deleteTarget.id;
+      try {
+        await fetch(`/admin/upstreams/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        });
+        this.deleteTarget = null;
+        await this.refreshList();
+        htmx.trigger('#upstream-tbody', 'htmx:refresh');
+      } catch {
+        this.deleteTarget = null;
+      }
+    },
+
+    async checkSingle(id) {
+      try {
+        await fetch(`/admin/upstreams/${encodeURIComponent(id)}/check`, {
+          method: 'POST',
+          credentials: 'include',
+        });
+        await this.refreshList();
+        htmx.trigger('#upstream-tbody', 'htmx:refresh');
+      } catch {}
+    },
+  };
+}
+</script>
+</body>
+</html>

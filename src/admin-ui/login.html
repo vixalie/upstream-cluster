@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UpStream · 登录</title>
+  <link rel="stylesheet" href="/admin/static/style.css">
+  <script defer src="/admin/static/alpine.min.js"></script>
+</head>
+<body>
+<div x-data="loginApp()" x-cloak>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="logo">Up<span style="color:var(--accent)">Stream</span></div>
+      <div class="sub">LLM Upstream Cluster · 管理面板</div>
+      <div class="login-error" x-show="loginError" x-text="loginError"></div>
+      <form @submit.prevent="doLogin">
+        <div class="field">
+          <label>管理密码</label>
+          <input type="password" x-model="loginPass" placeholder="输入 ADMIN_PASSWORD" :disabled="loginLoading" autofocus>
+        </div>
+        <button class="btn-login" type="submit" :disabled="loginLoading" x-text="loginLoading ? '验证中…' : '登录'"></button>
+      </form>
+      <div class="hint">未认证访问将被重定向到登录页</div>
+    </div>
+  </div>
+</div>
+<script>
+function loginApp() {
+  return {
+    loginPass: '',
+    loginError: '',
+    loginLoading: false,
+
+    async doLogin() {
+      if (!this.loginPass) { this.loginError = '请输入管理密码'; return; }
+      this.loginLoading = true;
+      this.loginError = '';
+      try {
+        const resp = await fetch('/admin/login', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ password: this.loginPass }),
+        });
+        if (resp.ok) {
+          window.location.href = '/admin/';
+          return;
+        }
+        const data = await resp.json().catch(() => null);
+        this.loginError = data?.error?.message ?? `登录失败 (${resp.status})`;
+      } catch {
+        this.loginError = '网络错误，请重试';
+      } finally {
+        this.loginLoading = false;
+      }
+    },
+  };
+}
+</script>
+</body>
+</html>

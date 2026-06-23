@@ -3,11 +3,19 @@ import { startHealthCheckLoop } from './src/health';
 import { selectUpstream } from './src/balancer';
 import { forwardRequest } from './src/proxy';
 import { handleAdminRequest } from './src/admin';
-import { requireGroupAccess } from './src/auth';
+import { requireGroupAccess, requireAdminPage } from './src/auth';
+import {
+  handleFragmentRequest,
+  handleLogin,
+  handlePageRequest,
+  loadAdminUiAssets,
+  serveLoginPage,
+  serveStatic,
+} from './src/admin-ui';
 
 const PORT = parseInt(process.env.PORT || '8000');
 
-function main() {
+async function main() {
   const adminToken = process.env.ADMIN_TOKEN || process.env.ADMIN_PASSWORD;
   if (!adminToken) {
     console.error('✗ ADMIN_TOKEN or ADMIN_PASSWORD must be set. Refusing to start.');
@@ -18,6 +26,13 @@ function main() {
     initDb();
   } catch (err) {
     console.error('Failed to initialize database:', err);
+    process.exit(1);
+  }
+
+  try {
+    await loadAdminUiAssets();
+  } catch (err) {
+    console.error('Failed to load admin UI assets:', err);
     process.exit(1);
   }
 
@@ -64,7 +79,7 @@ async function handleRequest(req: Request): Promise<Response> {
     if (url.pathname === '/admin') {
       url.pathname = '/admin/';
     }
-    return handleAdminRequest(req, url);
+    return handleAdminRoute(req, url);
   }
 
   const groupMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/v1\//);
@@ -79,6 +94,41 @@ async function handleRequest(req: Request): Promise<Response> {
   return new Response(
     JSON.stringify({ error: { message: 'Not Found', type: 'not_found', code: 404 } }),
     { status: 404, headers: { 'content-type': 'application/json' } },
+  );
+}
+
+async function handleAdminRoute(req: Request, url: URL): Promise<Response> {
+  const method = req.method;
+
+  if (url.pathname.startsWith('/admin/static/')) {
+    return serveStatic(url.pathname.slice('/admin/static/'.length));
+  }
+
+  if (url.pathname === '/admin/login') {
+    if (method === 'GET') return serveLoginPage();
+    if (method === 'POST') return handleLogin(req);
+    return methodNotAllowedJson();
+  }
+
+  const authErr = requireAdminPage(req);
+  if (authErr) return authErr;
+
+  if (url.pathname.startsWith('/admin/_/')) {
+    return handleFragmentRequest(req, url);
+  }
+
+  if (method === 'GET') {
+    const page = handlePageRequest(url);
+    if (page) return page;
+  }
+
+  return handleAdminRequest(req, url);
+}
+
+function methodNotAllowedJson(): Response {
+  return new Response(
+    JSON.stringify({ error: { message: 'Method not allowed', type: 'invalid_request', code: 405 } }),
+    { status: 405, headers: { 'content-type': 'application/json' } },
   );
 }
 

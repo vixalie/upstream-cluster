@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UpStream · 表单</title>
+  <link rel="stylesheet" href="/admin/static/style.css">
+  <script defer src="/admin/static/alpine.min.js"></script>
+</head>
+<body>
+<div x-data="formApp()" x-init="init" x-cloak>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span>Up<span style="color:var(--accent)">Stream</span></span>
+        <span class="badge">v1</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="/admin/">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
+          总览
+        </a>
+        <a href="/admin/upstreams">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M9 6V4M15 6V4M9 18v-2M15 18v-2"/></svg></span>
+          Upstreams
+        </a>
+        <a href="/admin/upstreams/new" class="active">
+          <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></span>
+          新增
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <span><span class="status-dot online"></span>代理运行中</span>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <h2 x-text="editId ? '编辑 Upstream' : '新增 Upstream'"></h2>
+        <div class="topbar-right">
+          <a href="/admin/upstreams" class="topbar-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            返回列表
+          </a>
+          <a href="/admin/login" class="topbar-btn">退出</a>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="form-page">
+          <div class="form-card">
+            <div class="form-error" x-show="formError" x-text="formError"></div>
+            <div class="field-group">
+              <label>名称 <span class="required">*</span></label>
+              <input type="text" x-model="form.name" placeholder="例如：auto-llama-01" :disabled="formLoading">
+              <div class="hint">唯一标识，用于日志和识别</div>
+            </div>
+            <div class="field-group">
+              <label>URL <span class="required">*</span></label>
+              <input type="url" x-model="form.base_url" placeholder="https://123.456.7.89:8000" :disabled="formLoading">
+              <div class="hint">上游服务的完整 API 地址</div>
+            </div>
+            <div class="field-group">
+              <label>API Key（可选）</label>
+              <input type="password" x-model="form.api_key" :placeholder="editId ? '留空表示不修改' : '留空则透传客户端 Authorization'" :disabled="formLoading">
+              <div class="hint">设置后将覆盖客户端传递的 API Key</div>
+            </div>
+            <div class="row-2">
+              <div class="field-group">
+                <label>权重</label>
+                <input type="number" x-model.number="form.weight" min="1" :disabled="formLoading">
+                <div class="hint">同优先级内按权重分配流量</div>
+              </div>
+              <div class="field-group">
+                <label>优先级</label>
+                <input type="number" x-model.number="form.priority" :disabled="formLoading">
+                <div class="hint">数值越高优先被选择</div>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field-group">
+                <label>分组</label>
+                <input type="text" x-model="form.group" :disabled="formLoading">
+                <div class="hint">`[a-zA-Z0-9_-]`，不能与管理路径冲突</div>
+              </div>
+              <div class="field-group">
+                <label>健康检查路径</label>
+                <input type="text" x-model="form.health_check_path" :disabled="formLoading">
+                <div class="hint">默认 GET /v1/models</div>
+              </div>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div style="font-size:var(--text-sm);font-weight:500;color:var(--fg-2);">启用</div>
+                <div class="hint" style="font-size:var(--text-xs);color:var(--muted);">禁用后不参与负载均衡</div>
+              </div>
+              <div class="toggle" :class="{ active: form.is_active }" @click="!formLoading && (form.is_active = !form.is_active)"></div>
+            </div>
+            <div class="form-actions">
+              <a href="/admin/upstreams" class="btn-cancel">取消</a>
+              <button class="btn-save" type="button" @click="saveUpstream" :disabled="formLoading" x-text="formLoading ? '保存中…' : (editId ? '保存修改' : '创建')"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+function formApp() {
+  const params = new URLSearchParams(window.location.search);
+  const editId = params.get('id');
+
+  return {
+    editId,
+    formError: '',
+    formLoading: false,
+    form: {
+      name: '',
+      base_url: '',
+      api_key: '',
+      weight: 1,
+      priority: 0,
+      group: 'default',
+      health_check_path: '/v1/models',
+      is_active: true,
+    },
+
+    async init() {
+      if (!this.editId) return;
+      try {
+        const resp = await fetch(`/admin/upstreams/${encodeURIComponent(this.editId)}`, {
+          credentials: 'include',
+        });
+        if (!resp.ok) {
+          this.formError = `加载失败 (${resp.status})`;
+          return;
+        }
+        const u = await resp.json();
+        this.form = {
+          name: u.name ?? '',
+          base_url: u.base_url ?? '',
+          api_key: '',
+          weight: typeof u.weight === 'number' ? u.weight : 1,
+          priority: typeof u.priority === 'number' ? u.priority : 0,
+          group: u.group ?? 'default',
+          health_check_path: u.health_check_path ?? '/v1/models',
+          is_active: u.is_active === 1,
+        };
+      } catch {
+        this.formError = '网络错误';
+      }
+    },
+
+    async saveUpstream() {
+      this.formError = '';
+      if (!this.form.name.trim()) { this.formError = '请输入名称'; return; }
+      if (!this.form.base_url.trim()) { this.formError = '请输入 URL'; return; }
+      if (this.form.weight < 1) { this.formError = '权重必须 ≥ 1'; return; }
+
+      this.formLoading = true;
+      try {
+        const body = {
+          name: this.form.name.trim(),
+          base_url: this.form.base_url.trim(),
+          weight: Number(this.form.weight),
+          priority: Number(this.form.priority),
+          group: this.form.group.trim() || 'default',
+          health_check_path: this.form.health_check_path.trim() || '/v1/models',
+          is_active: this.form.is_active ? 1 : 0,
+        };
+        if (this.form.api_key) body.api_key = this.form.api_key;
+
+        const url = this.editId
+          ? `/admin/upstreams/${encodeURIComponent(this.editId)}`
+          : '/admin/upstreams';
+        const method = this.editId ? 'PATCH' : 'POST';
+
+        const resp = await fetch(url, {
+          method,
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (resp.ok) {
+          window.location.href = '/admin/upstreams';
+          return;
+        }
+        const data = await resp.json().catch(() => null);
+        this.formError = data?.error?.message ?? `保存失败 (${resp.status})`;
+      } catch {
+        this.formError = '网络错误，请重试';
+      } finally {
+        this.formLoading = false;
+      }
+    },
+  };
+}
+</script>
+</body>
+</html>
