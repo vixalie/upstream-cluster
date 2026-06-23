@@ -42,16 +42,15 @@ Figma 原型三个页面（dashboard、upstreams、upstream-form）的 topbar �
 
 | 项目 | Figma 原型 | 当前代码 | 说明 |
 |------|-----------|---------|------|
-| `--radius-md` | `4px` | `8px` | 卡片/表格圆角 |
-| `--radius-lg` | `8px` | `16px` | 面板/模态框圆角 |
-| `.btn-login` 圆角 | `var(--radius-md)` = 4px | `var(--radius-pill)` = 9999px | 登录按钮方形 vs 药丸形 |
-| `.btn-primary` 圆角 | `var(--radius-md)` | `var(--radius-pill)` | "新增"按钮方形 vs 药丸形 |
-| `.btn-save` 圆角 | `var(--radius-md)` | `var(--radius-pill)` | 保存按钮方形 vs 药丸形 |
-| `.group-tab` 圆角 | `var(--radius-md)` = 4px | `999px` | 分组筛选标签方形 vs 药丸形 |
+| `--radius-md` | `4px` | ~~`8px`~~ → `4px` ✅ | 卡片/表格圆角，已对齐 |
+| `--radius-lg` | `8px` | ~~`16px`~~ → `8px` ✅ | 面板/模态框圆角，已对齐 |
+| `.btn-login` 圆角 | `var(--radius-md)` = 4px | ~~`var(--radius-pill)`~~ → `var(--radius-md)` ✅ | 登录按钮方形 vs 药丸形，已修改 |
+| `.btn-primary` 圆角 | `var(--radius-md)` | ~~`var(--radius-pill)`~~ → `var(--radius-md)` ✅ | "新增"按钮，已修改 |
+| `.btn-save` 圆角 | `var(--radius-md)` | ~~`var(--radius-pill)`~~ → `var(--radius-md)` ✅ | 保存按钮，已修改 |
+| `.group-tab` 圆角 | `var(--radius-md)` | ~~`999px`~~ → `var(--radius-md)` ✅ | 分组标签，已修改 |
+| `.stat-card` 圆角 | `var(--radius-md)` = 4px | ~~`var(--radius-lg)`~~ → `var(--radius-md)` ✅ | 统计卡片，已修改 |
 
-**Figma 原型整体偏方角（radius 较小），当前代码整体偏圆角（radius 较大）。**
-
-这是全局视觉风格的选择，不是 BUG。需要决定统一风格。
+**注：** 所有差异已修复完毕。`--radius-md` / `--radius-lg` 的 token 值从 8px/16px 调整为 4px/8px，全局对齐 Figma 设计风格（偏方角）。
 
 ## 3. 差异项完整清单
 
@@ -65,35 +64,38 @@ Figma 原型三个页面（dashboard、upstreams、upstream-form）的 topbar �
 | G-04 | Dashboard | Figma 模拟 25 条数据，当前为真实数据库 | 无需修改 | — |
 | G-05 | Upstreams | Figma 操作列有"编辑/删除/检查"三个按钮，当前额外有"启用/禁用"按钮 | 当前更完整，无需修改 | — |
 | G-06 | Upstreams | Figma table 最后一列为"操作"，额外有一列"错误信息"在状态列附近 | 当前在卡片中展示错误，表格无此列 | P3 |
+| G-07 | Dashboard | `.stat-card` Figma 用 `var(--radius-md)` (4px)，当前用 `var(--radius-lg)` (16px) | token 与 Figma 设计不一致，需改 | P2 |
 
 ### 3.2 需要决策的差异（需确认）
 
 | # | 差异描述 | 建议 | 理由 |
 |---|---------|------|------|
 | D-01 | **"退出"按钮**：Figma 三个页面都有，当前已删除 | **维持当前（不加退出）** | Phase 3 已有决策，logout 需要额外端点，低优先级 |
-| D-02 | **圆角风格**：Figma 偏方（radius-md=4px），当前偏圆（radius-md=8px, pill） | **维持当前（偏圆）** | 当前风格统一，不易起灰 |
+| D-02 | **圆角风格**：Figma 偏方（radius-md=4px），当前偏圆（radius-md=8px, pill） | **对齐 Figma（偏方）** | token 值及按钮样式均已修改为 Figma 设计值 |
 | D-03 | **"最近事件"面板**：Figma dashboard 有，当前无 | **暂时不加** | 需要后端事件存储/查询能力，v2 范畴 |
 
 ## 4. 推荐修改方案
 
-### 4.1 立即执行的视觉对齐
+### 4.1 视觉对齐
 
-基于"功能完整优先，视觉对齐次之"的原则，只修改有明显偏差且无冲突的地方：
+所有修改均在 `style.css` 中完成，分为两层：
 
-**方案 A（最小对齐）— 推荐**
+**层 1 — 全局 token 值对齐 Figma：**
 
-只修 style.css 中与 Figma 设计偏差较大且不影响现有布局的项：
+| Token | 原值 | Figma 值 | 修改 |
+|-------|------|---------|------|
+| `--radius-md` | 8px | 4px | → `4px` |
+| `--radius-lg` | 16px | 8px | → `8px` |
 
-| 修改项 | 当前值 | 改为 | 原因 |
-|--------|-------|------|------|
-| `.btn-login` border-radius | `var(--radius-pill)` | `var(--radius-md)` | 登录按钮 Figma 是圆角矩形非药丸 |
-| `.btn-primary` border-radius | `var(--radius-pill)` | `var(--radius-md)` | "新增"按钮 Figma 是圆角矩形非药丸 |
-| `.btn-save` border-radius | `var(--radius-pill)` | `var(--radius-md)` | 保存按钮 Figma 是圆角矩形非药丸 |
-| `.group-tab` border-radius | `999px` | `var(--radius-md)` | 分组筛选标签 Figma 是圆角矩形非药丸 |
+**层 2 — 元素级 token 用法对齐 Figma：**
 
-以上修改统一了所有按钮和标签的圆角风格，不与 Figma 设计冲突。
-
-**不修改：** `--radius-md` 和 `--radius-lg` 的 token 值（改动会影响太多元素，且当前 8px/16px 在暗色主题中视觉舒适度更好）。
+| 元素 | 原 token | Figma 期望 | 修改 |
+|------|---------|-----------|------|
+| `.btn-login` | `--radius-pill` (9999px) | `--radius-md` (4px) | → `--radius-md` |
+| `.btn-primary` | `--radius-pill` (9999px) | `--radius-md` (4px) | → `--radius-md` |
+| `.btn-save` | `--radius-pill` (9999px) | `--radius-md` (4px) | → `--radius-md` |
+| `.group-tab` | `999px` | `--radius-md` (4px) | → `--radius-md` |
+| `.stat-card` | `--radius-lg` (16px) | `--radius-md` (4px) | → `--radius-md` |
 
 ### 4.2 仪表板"刷新"按钮文字对齐
 
@@ -136,11 +138,18 @@ Upstreams 列表页保留"全部检查"（该页面按钮的确触发批量健�
 
 ## 5. 实施计划
 
-### 步骤 1：修改 style.css — 按钮圆角
+### 步骤 1：修改 style.css — 圆角对齐
 
 > 文件：`/Users/midnite/Projects/Web/upstream-cluster/src/admin-ui/style.css`
 
-修改 4 处 `border-radius` 以匹配 Figma 设计：
+**全局 token 值修改：**
+
+| Token | 行号 | 原值 | 改为 |
+|-------|-----|------|------|
+| `--radius-md` | ~28 | `8px` | `4px` |
+| `--radius-lg` | ~29 | `16px` | `8px` |
+
+**元素级 token 修改（按钮/标签从 pill 改为 md）：**
 
 | CSS 选择器 | 行号（参考） | 修改 |
 |-----------|------------|------|
@@ -148,6 +157,9 @@ Upstreams 列表页保留"全部检查"（该页面按钮的确触发批量健�
 | `.btn-primary` | ~422 | `var(--radius-pill)` → `var(--radius-md)` |
 | `.btn-save` | ~559 | `var(--radius-pill)` → `var(--radius-md)` |
 | `.group-tab` | ~401 | `999px` → `var(--radius-md)` |
+| `.stat-card` | ~279 | `var(--radius-lg)` → `var(--radius-md)` |
+
+> 全局 token 值变更影响所有使用 `--radius-md` / `--radius-lg` 的元素（按钮、输入框、卡片、面板、模态框等），一次性对齐 Figma 设计风格。
 
 ### 步骤 2：修改 dashboard.html — 按钮文字
 
@@ -168,10 +180,12 @@ bun run index.ts
 open http://localhost:8000/admin/login
 ```
 
-- 登录页按钮为圆角矩形（非药丸）
-- "新增"按钮为圆角矩形（非药丸）
-- 保存按钮为圆角矩形（非药丸）
-- 分组标签为圆角矩形（非药丸）
+- 登录页按钮为小圆角矩形（4px，非药丸）
+- "新增"按钮为小圆角矩形（4px，非药丸）
+- 保存按钮为小圆角矩形（4px，非药丸）
+- 分组标签为小圆角矩形（4px，非药丸）
+- 统计卡片圆角变小（4px，与大面板 8px 区分）
+- upsteram 卡片、表单卡片、表格容器圆角均为 Figma 设计值
 - Dashboard 刷新按钮文字为"刷新"（非"全部检查"）
 
 ### 步骤 5：回滚方案
