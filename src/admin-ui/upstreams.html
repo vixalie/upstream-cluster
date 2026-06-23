@@ -112,6 +112,15 @@ document.body.addEventListener('htmx:afterSwap', (e) => {
   }
 });
 
+async function fetchOrLogin(url, options = {}) {
+  const resp = await fetch(url, { credentials: 'include', ...options });
+  if (resp.redirected) {
+    window.location.href = '/admin/login';
+    return null;
+  }
+  return resp;
+}
+
 function upstreamsApp() {
   return {
     searchQuery: '',
@@ -129,8 +138,8 @@ function upstreamsApp() {
 
     async refreshList() {
       try {
-        const resp = await fetch('/admin/_/upstream-list', { credentials: 'include' });
-        if (resp.ok) {
+        const resp = await fetchOrLogin('/admin/_/upstream-list');
+        if (resp && resp.ok) {
           this.upstreams = await resp.json();
           this.groups = [...new Set(this.upstreams.map(u => u.group))].sort();
         }
@@ -149,9 +158,8 @@ function upstreamsApp() {
       try {
         const checks = this.upstreams
           .filter(u => u.is_active === 1)
-          .map(u => fetch(`/admin/upstreams/${encodeURIComponent(u.id)}/check`, {
+          .map(u => fetchOrLogin(`/admin/upstreams/${encodeURIComponent(u.id)}/check`, {
             method: 'POST',
-            credentials: 'include',
           }).catch(() => null));
         await Promise.allSettled(checks);
         await this.refreshList();
@@ -168,9 +176,8 @@ function upstreamsApp() {
       if (!this.deleteTarget) return;
       const id = this.deleteTarget.id;
       try {
-        await fetch(`/admin/upstreams/${encodeURIComponent(id)}`, {
+        await fetchOrLogin(`/admin/upstreams/${encodeURIComponent(id)}`, {
           method: 'DELETE',
-          credentials: 'include',
         });
         this.deleteTarget = null;
         await this.refreshList();
@@ -182,9 +189,8 @@ function upstreamsApp() {
 
     async checkSingle(id) {
       try {
-        await fetch(`/admin/upstreams/${encodeURIComponent(id)}/check`, {
+        await fetchOrLogin(`/admin/upstreams/${encodeURIComponent(id)}/check`, {
           method: 'POST',
-          credentials: 'include',
         });
         await this.refreshList();
         htmx.trigger('#upstream-tbody', 'htmx:refresh');
@@ -197,9 +203,8 @@ function upstreamsApp() {
 
     async toggleActive(id, next) {
       try {
-        await fetch(`/admin/upstreams/${encodeURIComponent(id)}`, {
+        await fetchOrLogin(`/admin/upstreams/${encodeURIComponent(id)}`, {
           method: 'PATCH',
-          credentials: 'include',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ is_active: next }),
         });

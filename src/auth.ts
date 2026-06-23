@@ -36,10 +36,23 @@ function extractBearer(req: Request): string | null {
   return token;
 }
 
+function isAdminSessionValid(req: Request): boolean {
+  const token = extractBearer(req);
+  if (token && token === ADMIN_TOKEN) return true;
+
+  const cookies = parseCookie(req.headers.get('cookie'));
+  const session = cookies.admin_session;
+  return !!(session && verifySession(session, getClientIp(req)));
+}
+
 export function requireAdminAuth(req: Request): Response | null {
   const token = extractBearer(req);
   if (!token || token !== ADMIN_TOKEN) return unauthorizedResponse();
   return null;
+}
+
+export function requireAdminApiAuth(req: Request): Response | null {
+  return isAdminSessionValid(req) ? null : unauthorizedResponse();
 }
 
 export function requireGroupAccess(req: Request, group: Group): Response | null {
@@ -147,14 +160,7 @@ export function resetFail(ip: string): void {
 // ── Page auth (cookie + Bearer; 302 on failure) ──
 
 export function requireAdminPage(req: Request): Response | null {
-  const token = extractBearer(req);
-  if (token && token === ADMIN_TOKEN) return null;
-
-  const cookies = parseCookie(req.headers.get('cookie'));
-  const session = cookies.admin_session;
-  if (session && verifySession(session, getClientIp(req))) return null;
-
-  return new Response(null, {
+  return isAdminSessionValid(req) ? null : new Response(null, {
     status: 302,
     headers: { Location: '/admin/login' },
   });

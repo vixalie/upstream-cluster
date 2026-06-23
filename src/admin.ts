@@ -1,4 +1,4 @@
-import { requireAdminAuth } from './auth';
+import { requireAdminApiAuth } from './auth';
 import {
   getUpstream,
   listUpstreams,
@@ -87,7 +87,7 @@ function normalizeBaseUrl(input: string): string | null {
 const GROUP_NAME_REGEX = /^[a-zA-Z0-9_-]+$/;
 
 export function handleAdminRequest(req: Request, url: URL): Promise<Response> | Response {
-  const authErr = requireAdminAuth(req);
+  const authErr = requireAdminApiAuth(req);
   if (authErr) return authErr;
 
   // /admin 无尾斜杠的情况在 index.ts 层已统一补全

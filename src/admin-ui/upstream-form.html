@@ -131,6 +131,10 @@ function formApp() {
         const resp = await fetch(`/admin/upstreams/${encodeURIComponent(this.editId)}`, {
           credentials: 'include',
         });
+        if (resp.redirected) {
+          window.location.href = '/admin/login';
+          return;
+        }
         if (!resp.ok) {
           this.formError = `加载失败 (${resp.status})`;
           return;
@@ -181,6 +185,10 @@ function formApp() {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body),
         });
+        if (resp.redirected) {
+          window.location.href = '/admin/login';
+          return;
+        }
         if (resp.ok) {
           window.location.href = '/admin/upstreams';
           return;
