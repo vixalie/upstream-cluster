@@ -1032,6 +1032,7 @@ Gemfile.lock
 
 # Project files
 .opencode/**
+.codegraph/**
 *.db
 *.db-shm
 *.db-wal
