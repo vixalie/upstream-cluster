@@ -1033,6 +1033,9 @@ Gemfile.lock
 # Project files
 .opencode/**
 .codegraph/**
+
+# 本地启动脚本（敏感环境变量留在此处）
+start-local.sh
 *.db
 *.db-shm
 *.db-wal
