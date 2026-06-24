@@ -1,3 +1,5 @@
+// Upstream Cluster - LLM Upstream Proxy entrypoint
+// Licensed under the Apache License, Version 2.0. See LICENSE for details.
 import { initDb, migrateGroups, getGroup } from './src/db';
 import { startHealthCheckLoop, firstCheckDone, firstCheckResolved } from './src/health';
 import { selectUpstream } from './src/balancer';

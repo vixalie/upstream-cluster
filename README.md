@@ -132,4 +132,11 @@ bun build --compile --outfile llm-proxy index.ts
 
 ## 许可
 
-MIT
+Apache License 2.0 — 详见 [LICENSE](./LICENSE) 文件。
+
+第三方依赖的许可信息：
+
+- 本项目使用 [Bun](https://bun.sh)（MIT License）作为运行时
+- SQLite（Public Domain）作为嵌入式数据库
+
+完整的第三方许可列表见 [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)。
