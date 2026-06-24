@@ -14,6 +14,8 @@ import {
 } from './db';
 import { manualCheck } from './health';
 import type { Upstream, Group } from './types';
+import * as logger from './logger';
+import * as logger from './logger';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -281,7 +283,7 @@ async function handleCreateGroup(req: Request): Promise<Response> {
   const g = createGroup(body.name, apiKey, description);
 
   if (apiKey === '') {
-    console.warn(`Group "${g.name}" created without api_key. Access requires ADMIN_TOKEN.`);
+    logger.warn('admin', 'Group created without api_key', { group: g.name });
   }
 
   return jsonResponse(groupViewWithKey(g), 201);

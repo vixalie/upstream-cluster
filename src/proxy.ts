@@ -1,5 +1,6 @@
 import type { Upstream } from './types';
 import { markUpstreamHealth } from './db';
+import * as logger from './logger';
 
 const STRIP_RESPONSE_HEADERS = new Set([
   'transfer-encoding',
@@ -38,7 +39,12 @@ export async function forwardRequest(
   const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : req.body;
 
   const start = Date.now();
-  console.log(`→ ${req.method} ${url.pathname} → ${upstream.name} (${upstream.base_url})`);
+  logger.info('proxy', `→ ${req.method} ${url.pathname}`, {
+    method: req.method,
+    path: url.pathname,
+    upstream: upstream.name,
+    base_url: upstream.base_url,
+  });
 
   try {
     const resp = await fetch(upstreamUrl, {
@@ -48,7 +54,13 @@ export async function forwardRequest(
       signal,
     });
     const duration = Date.now() - start;
-    console.log(`← ${resp.status} (${duration}ms) upstream: ${upstream.name}`);
+    logger.info('proxy', `← ${resp.status} (${duration}ms)` , {
+      method: req.method,
+      path: url.pathname,
+      upstream: upstream.name,
+      status: resp.status,
+      duration,
+    });
     return new Response(resp.body, {
       status: resp.status,
       headers: filterResponseHeaders(resp.headers),
@@ -56,10 +68,21 @@ export async function forwardRequest(
   } catch (err) {
     const duration = Date.now() - start;
     if (err instanceof Error && err.name === 'AbortError') {
-      console.log(`× abort (${duration}ms) upstream: ${upstream.name}`);
+      logger.info('proxy', `× abort (${duration}ms)`, {
+        method: req.method,
+        path: url.pathname,
+        upstream: upstream.name,
+        duration,
+      });
       return new Response(null, { status: 502 });
     }
-    console.error(`× error (${duration}ms) upstream: ${upstream.name}:`, err);
+    logger.error('proxy', `× error (${duration}ms)`, {
+      method: req.method,
+      path: url.pathname,
+      upstream: upstream.name,
+      duration,
+      error: err instanceof Error ? err.message : String(err),
+    });
     // 被动健康检查：网络错误时立即标记不健康
     // ponytail: 仅网络错误触发，HTTP 4xx/5xx 不触发——防止 rate limit 等瞬时问题导致抖动
     markUpstreamHealth(upstream.id, false, err instanceof Error ? err.message : String(err));

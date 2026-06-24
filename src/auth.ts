@@ -28,7 +28,7 @@ function unauthorizedResponse(): Response {
   );
 }
 
-function extractBearer(req: Request): string | null {
+export function extractBearer(req: Request): string | null {
   const auth = req.headers.get('authorization');
   if (!auth) return null;
   const [scheme, token] = auth.split(' ');

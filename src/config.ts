@@ -1,0 +1,78 @@
+// Upstream Cluster — 集中配置管理与校验
+// 所有环境变量通过此模块读取，确保启动时校验合法性
+
+import * as logger from './logger';
+
+export type Config = {
+  port: number;
+  dbPath: string;
+  adminToken: string;
+  adminPassword: string | undefined;
+  healthCheckInterval: number;
+  healthCheckTimeout: number;
+  recoveryThreshold: number;
+  startupCheckTimeout: number;
+};
+
+function readInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const val = Number(raw);
+  if (!Number.isInteger(val) || val < 0) {
+    logger.error('config', `Invalid ${name}: must be a non-negative integer, got "${raw}"`);
+    process.exit(1);
+  }
+  return val;
+}
+
+export function loadConfig(): Config {
+  const adminToken = process.env.ADMIN_TOKEN || process.env.ADMIN_PASSWORD;
+  if (!adminToken) {
+    logger.error('config', 'ADMIN_TOKEN or ADMIN_PASSWORD must be set');
+    process.exit(1);
+  }
+
+  const port = readInt('PORT', 8000);
+  // ponytail: 端口 < 1024 需要特权，不强制拒绝——用户可能用 root 或 setcap
+  if (port > 65535) {
+    logger.error('config', `PORT must be ≤ 65535, got ${port}`);
+    process.exit(1);
+  }
+
+  const dbPath = process.env.DB_PATH || './upstream.db';
+
+  const healthCheckInterval = readInt('HEALTH_CHECK_INTERVAL', 15000);
+  if (healthCheckInterval < 1000) {
+    logger.error('config', `HEALTH_CHECK_INTERVAL must be ≥ 1000ms, got ${healthCheckInterval}`);
+    process.exit(1);
+  }
+
+  const healthCheckTimeout = readInt('HEALTH_CHECK_TIMEOUT', 5000);
+  if (healthCheckTimeout < 100) {
+    logger.error('config', `HEALTH_CHECK_TIMEOUT must be ≥ 100ms, got ${healthCheckTimeout}`);
+    process.exit(1);
+  }
+  if (healthCheckTimeout >= healthCheckInterval) {
+    logger.error('config', `HEALTH_CHECK_TIMEOUT (${healthCheckTimeout}) must be less than HEALTH_CHECK_INTERVAL (${healthCheckInterval})`);
+    process.exit(1);
+  }
+
+  const recoveryThreshold = readInt('RECOVERY_THRESHOLD', 3);
+  if (recoveryThreshold < 1) {
+    logger.error('config', `RECOVERY_THRESHOLD must be ≥ 1, got ${recoveryThreshold}`);
+    process.exit(1);
+  }
+
+  const startupCheckTimeout = readInt('STARTUP_CHECK_TIMEOUT', 0);
+
+  return {
+    port,
+    dbPath,
+    adminToken,
+    adminPassword: process.env.ADMIN_PASSWORD || undefined,
+    healthCheckInterval,
+    healthCheckTimeout,
+    recoveryThreshold,
+    startupCheckTimeout,
+  };
+}

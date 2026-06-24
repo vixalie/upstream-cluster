@@ -6,6 +6,7 @@ import {
   getUpstream,
 } from './db';
 import { invalidateGroupCache } from './models';
+import * as logger from './logger';
 import type { Upstream } from './types';
 
 const INTERVAL = parseInt(process.env.HEALTH_CHECK_INTERVAL || '15000');
@@ -27,7 +28,7 @@ export function startHealthCheckLoop(): void {
       const upstreams = listAllActiveUpstreams();
       await Promise.allSettled(upstreams.map(u => checkUpstream(u)));
     } catch (err) {
-      console.error('Health check cycle error:', err);
+      logger.error('health', 'Health check cycle error', { error: err instanceof Error ? err.message : String(err) });
     }
 
     if (resolveFirstCheck) {

@@ -15,53 +15,48 @@ import {
   serveStatic,
 } from './src/admin-ui';
 import { getAggregatedModels } from './src/models';
-
-const PORT = parseInt(process.env.PORT || '8000');
+import * as logger from './src/logger';
+import { loadConfig } from './src/config';
 
 async function main() {
-  const adminToken = process.env.ADMIN_TOKEN || process.env.ADMIN_PASSWORD;
-  if (!adminToken) {
-    console.error('✗ ADMIN_TOKEN or ADMIN_PASSWORD must be set. Refusing to start.');
-    process.exit(1);
-  }
+  const config = loadConfig();
 
   try {
     initDb();
   } catch (err) {
-    console.error('Failed to initialize database:', err);
+    logger.error('db', 'Failed to initialize database', { error: err instanceof Error ? err.message : String(err) });
     process.exit(1);
   }
 
   try {
     await loadAdminUiAssets();
   } catch (err) {
-    console.error('Failed to load admin UI assets:', err);
+    logger.error('admin-ui', 'Failed to load admin UI assets', { error: err instanceof Error ? err.message : String(err) });
     process.exit(1);
   }
 
   migrateGroups();
   startHealthCheckLoop();
 
-  const startupTimeout = parseInt(process.env.STARTUP_CHECK_TIMEOUT || '0');
-  if (startupTimeout > 0) {
+  if (config.startupCheckTimeout > 0) {
     await Promise.race([
       firstCheckDone,
-      new Promise(resolve => setTimeout(resolve, startupTimeout)),
+      new Promise(resolve => setTimeout(resolve, config.startupCheckTimeout)),
     ]);
     if (firstCheckResolved) {
-      console.log(`Startup self-check completed`);
+      logger.info('main', 'Startup self-check completed');
     } else {
-      console.log(`Startup self-check timed out after ${startupTimeout}ms, proceeding anyway`);
+      logger.info('main', 'Startup self-check timed out', { timeout: config.startupCheckTimeout });
     }
   }
 
   const server = Bun.serve({
-    port: PORT,
+    port: config.port,
     async fetch(req: Request): Promise<Response> {
       try {
         return await handleRequest(req);
       } catch (err) {
-        console.error('Unhandled error:', err);
+        logger.error('main', 'Unhandled request error', { error: err instanceof Error ? err.message : String(err) });
         return new Response(
           JSON.stringify({ error: { message: 'Internal server error', type: 'proxy_error', code: 500 } }),
           { status: 500, headers: { 'content-type': 'application/json' } },
@@ -70,10 +65,10 @@ async function main() {
     },
   });
 
-  console.log(`↑ Upstream Cluster running on http://localhost:${PORT}`);
+  logger.info('main', 'Upstream Cluster started', { port: config.port });
 
   process.on('SIGTERM', () => {
-    console.log('Shutting down gracefully...');
+    logger.info('main', 'Shutting down gracefully...');
     server.stop();
     process.exit(0);
   });
