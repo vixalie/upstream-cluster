@@ -5,15 +5,21 @@ import {
   resetAllConsecutiveSuccess,
   getUpstream,
 } from './db';
+import { invalidateGroupCache } from './models';
 import type { Upstream } from './types';
 
 const INTERVAL = parseInt(process.env.HEALTH_CHECK_INTERVAL || '15000');
-const TIMEOUT = 5_000;
-const RECOVERY_THRESHOLD = 3;
+const TIMEOUT = parseInt(process.env.HEALTH_CHECK_TIMEOUT || '5000');
+// ponytail: recovery threshold 改为每次读取，支持测试动态调整
+const getRecoveryThreshold = () => parseInt(process.env.RECOVERY_THRESHOLD || '3');
 
-export async function startHealthCheckLoop(): Promise<void> {
-  // 重启后归零所有 upstream 的连续成功计数，避免过时状态影响路由决策。
-  // (healthy 保持不变——第一轮检查后会覆盖，归零确保恢复门限重新积累)
+let resolveFirstCheck: () => void;
+export const firstCheckDone: Promise<void> = new Promise(resolve => {
+  resolveFirstCheck = resolve;
+});
+export let firstCheckResolved = false;
+
+export function startHealthCheckLoop(): void {
   resetAllConsecutiveSuccess();
 
   const runOnce = async () => {
@@ -23,15 +29,19 @@ export async function startHealthCheckLoop(): Promise<void> {
     } catch (err) {
       console.error('Health check cycle error:', err);
     }
+
+    if (resolveFirstCheck) {
+      firstCheckResolved = true;
+      resolveFirstCheck();
+      resolveFirstCheck = undefined as unknown as () => void;
+    }
+
     setTimeout(runOnce, INTERVAL);
   };
 
-  // ponytail: 启动时立即跑第一轮，不等待。upstream 初始 healthy=0，
-  // 第一轮完成前请求会返回 503，是一种合理降级。
   runOnce();
 }
 
-// ponytail: checkUpstream 导出便于单元测试，fetchFn 参数支持 DI mock。
 export async function checkUpstream(
   upstream: Upstream,
   fetchFn: typeof fetch = fetch,
@@ -51,16 +61,24 @@ export async function checkUpstream(
 
     if (resp.ok) {
       const newCount = upstream.consecutive_success + 1;
-      if (newCount >= RECOVERY_THRESHOLD) {
+      if (newCount >= getRecoveryThreshold()) {
+        if (!upstream.healthy) {
+          invalidateGroupCache(upstream.group);
+        }
         markUpstreamHealth(upstream.id, true);
       } else {
-        // ponytail: 使用原子 SQL 递增避免并发覆盖
         updateSuccessCountAtomic(upstream.id);
       }
     } else {
+      if (upstream.healthy) {
+        invalidateGroupCache(upstream.group);
+      }
       markUpstreamHealth(upstream.id, false, `HTTP ${resp.status}`);
     }
   } catch (err) {
+    if (upstream.healthy) {
+      invalidateGroupCache(upstream.group);
+    }
     const msg = err instanceof Error ? err.message : String(err);
     markUpstreamHealth(upstream.id, false, msg);
   }

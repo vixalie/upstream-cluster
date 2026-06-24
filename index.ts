@@ -1,5 +1,5 @@
 import { initDb, migrateGroups, getGroup } from './src/db';
-import { startHealthCheckLoop } from './src/health';
+import { startHealthCheckLoop, firstCheckDone, firstCheckResolved } from './src/health';
 import { selectUpstream } from './src/balancer';
 import { forwardRequest } from './src/proxy';
 import { handleAdminRequest } from './src/admin';
@@ -12,6 +12,7 @@ import {
   serveLoginPage,
   serveStatic,
 } from './src/admin-ui';
+import { getAggregatedModels } from './src/models';
 
 const PORT = parseInt(process.env.PORT || '8000');
 
@@ -39,6 +40,19 @@ async function main() {
   migrateGroups();
   startHealthCheckLoop();
 
+  const startupTimeout = parseInt(process.env.STARTUP_CHECK_TIMEOUT || '0');
+  if (startupTimeout > 0) {
+    await Promise.race([
+      firstCheckDone,
+      new Promise(resolve => setTimeout(resolve, startupTimeout)),
+    ]);
+    if (firstCheckResolved) {
+      console.log(`Startup self-check completed`);
+    } else {
+      console.log(`Startup self-check timed out after ${startupTimeout}ms, proceeding anyway`);
+    }
+  }
+
   const server = Bun.serve({
     port: PORT,
     async fetch(req: Request): Promise<Response> {
@@ -54,7 +68,7 @@ async function main() {
     },
   });
 
-  console.log(`↑ LLM Upstream Proxy running on http://localhost:${PORT}`);
+  console.log(`↑ Upstream Cluster running on http://localhost:${PORT}`);
 
   process.on('SIGTERM', () => {
     console.log('Shutting down gracefully...');
@@ -143,6 +157,16 @@ async function handleGroupRoute(req: Request, url: URL, groupName: string): Prom
 
   const authErr = requireGroupAccess(req, group);
   if (authErr) return authErr;
+
+  if (req.method === 'GET') {
+    if (url.pathname.endsWith('/v1/models')) {
+      return await getAggregatedModels(groupName);
+    }
+    return new Response(
+      JSON.stringify({ error: { message: 'Method not allowed', type: 'invalid_request', code: 405 } }),
+      { status: 405, headers: { 'content-type': 'application/json' } },
+    );
+  }
 
   if (req.method !== 'POST') {
     return new Response(

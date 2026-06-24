@@ -16,7 +16,7 @@
 
 ### 1.1 范围
 
-Phase 2 是 **LLM Upstream Proxy** 的第二里程碑，在 Phase 1 核心代理骨架的基础上，新增健康检查自动化和完整管理 API。
+Phase 2 是 **Upstream Cluster** 的第二里程碑，在 Phase 1 核心代理骨架的基础上，新增健康检查自动化和完整管理 API。
 
 **核心能力变化：**
 - upstream 可以动态注册和删除（不再依赖 seed 脚本或 `bun -e`）
@@ -864,7 +864,7 @@ function main() {
   startHealthCheckLoop();
 
   const server = Bun.serve({ port: PORT, fetch: handleRequest });
-  console.log(`↑ LLM Upstream Proxy running on http://localhost:${PORT}`);
+  console.log(`↑ Upstream Cluster running on http://localhost:${PORT}`);
 
   process.on('SIGTERM', () => {
     console.log('Shutting down gracefully...');
@@ -999,7 +999,7 @@ bun run index.ts
 
 # 2. 正常启动
 ADMIN_TOKEN=dev-test bun run index.ts
-# 预期：↑ LLM Upstream Proxy running on http://localhost:8000
+# 预期：↑ Upstream Cluster running on http://localhost:8000
 
 # 3. 验证健康探针（回归）
 curl http://localhost:8000/health

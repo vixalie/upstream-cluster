@@ -2,7 +2,9 @@ import { Database } from 'bun:sqlite';
 import path from 'path';
 import type { Upstream, UpstreamUpdate, Group } from './types';
 
-const DB_PATH = process.env.DB_PATH || path.join(process.cwd(), 'upstream.db');
+function getDbPath(): string {
+  return process.env.DB_PATH || path.join(process.cwd(), 'upstream.db');
+}
 
 let db: Database | null = null;
 
@@ -13,7 +15,7 @@ export function getDb(): Database {
 }
 
 export function initDb(): void {
-  db = new Database(DB_PATH);
+  db = new Database(getDbPath());
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA busy_timeout = 5000;');
   db.exec(`

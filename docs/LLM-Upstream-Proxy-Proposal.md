@@ -1,4 +1,4 @@
-# LLM Upstream Proxy — Bun + SQLite 提案
+# Upstream Cluster — Bun + SQLite 提案
 
 > 多台 AutoDL 主机（OpenAI 兼容接口）聚合为单个 URL，自动检测上游存活，提供管理 API。
 

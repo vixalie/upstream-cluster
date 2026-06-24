@@ -1,6 +1,16 @@
 // Mock upstream for testing - mimics an OpenAI-compatible API
+// Usage: PORT=11434 bun run scripts/mock-upstream.ts
+//      PORT=11435 bun run scripts/mock-upstream.ts  (for second instance)
+const PORT = parseInt(process.env.PORT || '11434');
+const INSTANCE_NAME = process.env.INSTANCE_NAME || 'mock';
+
+const MODELS = [
+  { id: 'qwen2.5-7b', object: 'model', created: 1700000000, owned_by: INSTANCE_NAME },
+  { id: 'qwen2.5-72b', object: 'model', created: 1700000001, owned_by: INSTANCE_NAME },
+];
+
 const server = Bun.serve({
-  port: 11434,
+  port: PORT,
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/v1/chat/completions') {
@@ -43,10 +53,10 @@ const server = Bun.serve({
       });
     }
     if (url.pathname === '/v1/models') {
-      return Response.json({ object: 'list', data: [] });
+      return Response.json({ object: 'list', data: MODELS });
     }
     return new Response('not found', { status: 404 });
   },
 });
 
-console.log(`Mock upstream running on http://localhost:${server.port}`);
+console.log(`Mock upstream [${INSTANCE_NAME}] running on http://localhost:${server.port}`);

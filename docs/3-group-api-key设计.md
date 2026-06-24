@@ -1,6 +1,6 @@
 # Group API Key 设计
 
-> 为 LLM Upstream Proxy 的每个 group 引入独立的 API Key，形成三层认证体系。
+> 为 Upstream Cluster 的每个 group 引入独立的 API Key，形成三层认证体系。
 
 ---
 
@@ -16,7 +16,7 @@
 
 ### 1.1 问题
 
-LLM Upstream Proxy 目前的设计中：
+Upstream Cluster 目前的设计中：
 
 - Group 只是 upstream 表中的一个文本标签（纯分组用途），没有独立的实体和配置
 - 代理 API（`/v1/chat/completions` 等）默认**无强制鉴权**——只要有服务 URL 任何人都能调用

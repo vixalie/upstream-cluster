@@ -18,7 +18,7 @@
 
 ### 1.1 范围
 
-Phase 1 是 **LLM Upstream Proxy** 的第一个里程碑，目标是从零构建一个**能转发请求的最小代理服务**。
+Phase 1 是 **Upstream Cluster** 的第一个里程碑，目标是从零构建一个**能转发请求的最小代理服务**。
 
 ### 1.2 交付物
 
@@ -517,7 +517,7 @@ function main() {
     },
   });
 
-  console.log(`↑ LLM Upstream Proxy running on http://localhost:${PORT}`);
+  console.log(`↑ Upstream Cluster running on http://localhost:${PORT}`);
 
   // 优雅关闭
   process.on('SIGTERM', () => {
