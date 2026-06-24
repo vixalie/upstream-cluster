@@ -42,13 +42,15 @@ export ADMIN_PASSWORD=$(openssl rand -hex 32)
 bun run index.ts
 ```
 
-## 二进制部署（无 Bun 环境）
+## Docker 部署（推荐）
 
-### 当前限制
+推荐使用 Docker 部署，避免 Bun 运行环境依赖。详见下方的 [Docker 部署](#docker-部署-1) 章节。
 
-Bun `--compile` 在 v1.3 中**不自动嵌入** `Bun.file(path.join(import.meta.dir, 'admin-ui/...'))` 动态读取的目录文件。管理 UI 页面在二进制中会 404。
+## 二进制部署（无 Bun 环境 — 暂不推荐）
 
-### 方案 A：使用 Bun 运行（推荐）
+> **注意**：Bun `--compile` 不自动嵌入 `Bun.file()` 动态读取的目录文件，管理 UI 在编译产物中会 404。当前推荐 Docker 部署。待该问题解决后会更新此节。
+
+### 使用 Bun 运行（最简单）
 
 直接拷贝项目目录，在目标机器安装 Bun：
 
@@ -60,71 +62,53 @@ bun install
 ADMIN_TOKEN=xxx bun run index.ts
 ```
 
-### 方案 B：二进制 + admin-ui 目录一同部署
-
-```bash
-# 构建二进制
-bun build --compile --outfile llm-proxy index.ts
-
-# 部署时
-# - 拷贝 llm-proxy
-# - 拷贝 src/admin-ui/ 目录
-# 二进制运行时通过 import.meta.dir 解析路径
-
-# 注意：需要修改 admin-ui.ts 让 import.meta.dir 指向二进制同级目录
-# 当前实现：const UI_DIR = path.join(import.meta.dir, 'admin-ui');
-# 这在二进制中解析为 /$bunfs/root/admin-ui，文件不存在
-```
-
-> **待实现**：改用 `with { type: "file" }` 显式嵌入每个文件，或在 build 脚本中内联 HTML/CSS/JS。
-
-### 方案 C：使用 Docker 镜像
-
-参考下面的 Docker 部署章节。
-
 ## Docker 部署
 
-### Dockerfile（示例）
+项目根目录包含正式的 `Dockerfile` 和 `docker-compose.yml`，可直接使用。
 
-```dockerfile
-FROM oven/bun:1.3
+### 快速启动
 
-WORKDIR /app
+```bash
+# 1. 创建 .env 文件（或直接设置环境变量）
+cat > .env << EOF
+ADMIN_TOKEN=$(openssl rand -hex 32)
+ADMIN_PASSWORD=$(openssl rand -hex 32)
+EOF
 
-# 拷贝项目
-COPY package.json ./
-COPY index.ts ./
-COPY src ./src
-COPY scripts ./scripts
+# 2. 构建并启动
+docker compose up -d
 
-RUN bun install
+# 3. 查看日志
+docker compose logs -f
 
-ENV PORT=8000
-ENV DB_PATH=/data/upstream.db
-
-EXPOSE 8000
-
-# 数据卷：持久化 SQLite
-VOLUME ["/data"]
-
-CMD ["bun", "run", "index.ts"]
+# 4. 停止
+docker compose down
 ```
 
-### docker-compose.yml（示例）
+### 构建自定义镜像
 
-```yaml
-version: "3.8"
-services:
-  llm-proxy:
-    build: .
-    ports:
-      - "8000:8000"
-    environment:
-      ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}"
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}"
-    volumes:
-      - ./data:/data
-    restart: unless-stopped
+```bash
+docker build -t upstream-cluster .
+docker run -d \
+  --name llm-proxy \
+  -p 8000:8000 \
+  -e ADMIN_TOKEN="$(openssl rand -hex 32)" \
+  -e ADMIN_PASSWORD="$(openssl rand -hex 32)" \
+  -v llm-proxy-data:/data \
+  upstream-cluster
+```
+
+### 持久化
+
+SQLite 数据库存储在 `/data` 目录（Docker volume `llm-proxy-data`），容器重启后数据不丢失。
+
+```bash
+# 数据卷位置
+docker volume inspect llm-proxy-data
+
+# 备份数据库
+docker run --rm -v llm-proxy-data:/data -v $(pwd):/backup alpine \
+  cp /data/upstream.db /backup/upstream-backup.db
 ```
 
 ## 生产环境检查清单

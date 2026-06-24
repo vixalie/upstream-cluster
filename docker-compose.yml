@@ -1,0 +1,31 @@
+# Upstream Cluster — Docker Compose
+# Usage:
+#   docker compose up -d
+#   docker compose down
+# Environment variables are loaded from .env file (recommended) or set inline.
+#
+# Example .env:
+#   ADMIN_TOKEN=$(openssl rand -hex 32)
+#   ADMIN_PASSWORD=$(openssl rand -hex 32)
+version: "3.8"
+
+services:
+  llm-proxy:
+    build: .
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      DB_PATH: "/data/upstream.db"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      HEALTH_CHECK_INTERVAL: "${HEALTH_CHECK_INTERVAL:-15000}"
+      HEALTH_CHECK_TIMEOUT: "${HEALTH_CHECK_TIMEOUT:-5000}"
+      RECOVERY_THRESHOLD: "${RECOVERY_THRESHOLD:-3}"
+      STARTUP_CHECK_TIMEOUT: "${STARTUP_CHECK_TIMEOUT:-0}"
+    volumes:
+      - llm-proxy-data:/data
+    restart: unless-stopped
+
+volumes:
+  llm-proxy-data:
