@@ -12,10 +12,19 @@ RUN bun install --frozen-lockfile
 # 拷贝源代码
 COPY index.ts ./
 COPY src/ ./src/
-COPY scripts/ ./scripts/
 COPY tsconfig.json ./
 
 FROM oven/bun:1.3
+
+ARG VERSION=""
+ARG REVISION=""
+
+LABEL org.opencontainers.image.source="https://github.com/vixalie/upstream-cluster"
+LABEL org.opencontainers.image.title="upstream-cluster"
+LABEL org.opencontainers.image.description="LLM upstream proxy with health checking and load balancing"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.version="${VERSION}"
+LABEL org.opencontainers.image.revision="${REVISION}"
 
 WORKDIR /app
 
@@ -30,6 +39,9 @@ ENV RECOVERY_THRESHOLD=3
 ENV STARTUP_CHECK_TIMEOUT=0
 
 EXPOSE 8000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["bun", "-e", "fetch('http://localhost:'+(process.env.PORT||'8000')+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
 # 数据卷：持久化 SQLite 数据库
 VOLUME ["/data"]
