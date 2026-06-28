@@ -2,6 +2,9 @@
 
 > Upstream Cluster 部署指南
 
+[![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2Fvixalie%2Fupstream--cluster-2496ED?logo=docker&logoColor=white)](https://ghcr.io/vixalie/upstream-cluster)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](./LICENSE)
+
 ## 环境变量参考
 
 | 变量 | 默认值 | 必填 | 说明 |
