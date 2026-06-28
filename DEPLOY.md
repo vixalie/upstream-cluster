@@ -6,7 +6,8 @@
 
 | 变量 | 默认值 | 必填 | 说明 |
 |------|--------|------|------|
-| `PORT` | `8000` | 否 | HTTP 监听端口 |
+| `PORT` | `8000` | 否 | 容器内 HTTP 监听端口 |
+| `HOST_PORT` | `8000` | 否 | docker-compose 宿主机侧端口映射；进程本身不读 |
 | `DB_PATH` | `./upstream.db` | 否 | SQLite 数据库文件路径 |
 | `ADMIN_TOKEN` | — | 是（公网） | 管理 API Bearer token。脚本和 curl 工具使用 |
 | `ADMIN_PASSWORD` | — | 是（公网） | UI 登录密码。未设置时不启 UI 认证（仅内网） |

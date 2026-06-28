@@ -32,13 +32,14 @@ WORKDIR /app
 COPY --from=build /app /app
 
 ENV PORT=8000
+ENV HOST_PORT=8000
 ENV DB_PATH=/data/upstream.db
 ENV HEALTH_CHECK_INTERVAL=15000
 ENV HEALTH_CHECK_TIMEOUT=5000
 ENV RECOVERY_THRESHOLD=3
 ENV STARTUP_CHECK_TIMEOUT=0
 
-EXPOSE 8000
+EXPOSE $PORT
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
   CMD ["bun", "-e", "fetch('http://localhost:'+(process.env.PORT||'8000')+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

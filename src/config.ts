@@ -5,6 +5,7 @@ import * as logger from './logger';
 
 export type Config = {
   port: number;
+  hostPort: number;
   dbPath: string;
   adminToken: string;
   adminPassword: string | undefined;
@@ -39,6 +40,13 @@ export function loadConfig(): Config {
     process.exit(1);
   }
 
+  // ponytail: HOST_PORT 仅供 docker-compose 端口映射使用，进程本身不读；保留 0 允许 Docker 自动分配
+  const hostPort = readInt('HOST_PORT', 8000);
+  if (hostPort > 65535) {
+    logger.error('config', `HOST_PORT must be ≤ 65535, got ${hostPort}`);
+    process.exit(1);
+  }
+
   const dbPath = process.env.DB_PATH || './upstream.db';
 
   const healthCheckInterval = readInt('HEALTH_CHECK_INTERVAL', 15000);
@@ -67,6 +75,7 @@ export function loadConfig(): Config {
 
   return {
     port,
+    hostPort,
     dbPath,
     adminToken,
     adminPassword: process.env.ADMIN_PASSWORD || undefined,

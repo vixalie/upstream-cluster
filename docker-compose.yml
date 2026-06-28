@@ -12,7 +12,7 @@ services:
     # build: .
     image: ghcr.io/vixalie/upstream-cluster:0.1.0
     ports:
-      - "${PORT:-8000}:8000"
+      - "${HOST_PORT:-8000}:${PORT:-8000}"
     env_file:
       - .env
     environment:
