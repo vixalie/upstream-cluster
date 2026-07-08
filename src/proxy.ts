@@ -3,20 +3,17 @@ import { markUpstreamHealth } from './db';
 import * as logger from './logger';
 
 const STRIP_RESPONSE_HEADERS = new Set([
-  'transfer-encoding',
+  // Security: don't leak session info or server tech to downstream
+  'set-cookie',
+  'set-cookie2',
+  'x-powered-by',
+  // ponytail: B2 verified 2026-07-08 with Bun 1.3.13 — Bun fetch does NOT auto-strip
+  // hop-by-hop headers (RFC 7230 §6.1). Method: direct Bun.serve + Bun.fetch round-trip
+  // confirmed `connection`, `keep-alive`, `trailer`, `upgrade` all survive. Strip explicitly.
   'connection',
   'keep-alive',
   'trailer',
   'upgrade',
-  'set-cookie',
-  'server',
-  'x-powered-by',
-]);
-
-const PASS_THROUGH_RESPONSE_HEADERS = new Set([
-  'content-type',
-  'content-length',
-  'cache-control',
 ]);
 
 export async function forwardRequest(
@@ -126,14 +123,8 @@ function buildRequestHeaders(req: Request, upstream: Upstream): Headers {
 function filterResponseHeaders(src: Headers): Headers {
   const headers = new Headers();
   for (const [name, value] of src) {
-    const lower = name.toLowerCase();
-    if (STRIP_RESPONSE_HEADERS.has(lower)) continue;
-    if (
-      PASS_THROUGH_RESPONSE_HEADERS.has(lower) ||
-      lower.startsWith('x-')
-    ) {
-      headers.set(name, value);
-    }
+    if (STRIP_RESPONSE_HEADERS.has(name.toLowerCase())) continue;
+    headers.set(name, value);
   }
   return headers;
 }

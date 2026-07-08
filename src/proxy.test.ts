@@ -51,9 +51,18 @@ describe('forwardRequest — header filtering (Mode A: real mock server)', () =>
         return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
           headers: {
             'content-type': 'application/json',
-            'x-custom': 'passthrough',
-            'set-cookie': 'should=bestripped',
             'server': 'nginx',
+            'date': 'Wed, 08 Jul 2026 00:00:00 GMT',
+            'transfer-encoding': 'chunked',
+            'connection': 'close',
+            'keep-alive': 'timeout=5',
+            'trailer': 'X-Trailer-Foo',
+            'upgrade': 'h2c',
+            'x-custom': 'passthrough',
+            'x-powered-by': 'Express',
+            'set-cookie': 'should=bestripped',
+            'set-cookie2': 'obsolete=bestripped',
+            'vary': 'Accept-Encoding',
           },
         });
       },
@@ -110,16 +119,69 @@ describe('forwardRequest — header filtering (Mode A: real mock server)', () =>
     expect(receivedHeaders['authorization']).toBeUndefined();
   });
 
-  it('strips blacklisted response headers', async () => {
+  it('passes standard and x-* response headers, strips blacklisted ones', async () => {
     const req = new Request('http://proxy.local/v1/chat/completions', {
       method: 'POST',
       body: '{}',
     });
     const upstream = makeUpstream({ base_url: `http://localhost:${server.port}` });
     const resp = await forwardRequest(req, upstream);
+
+    // ponytail: narrow blacklist — only security-sensitive / hop-by-hop headers stripped
     expect(resp.headers.get('set-cookie')).toBeNull();
-    expect(resp.headers.get('server')).toBeNull();
+    expect(resp.headers.get('set-cookie2')).toBeNull();
+    expect(resp.headers.get('x-powered-by')).toBeNull();
+    expect(resp.headers.get('connection')).toBeNull();
+    expect(resp.headers.get('keep-alive')).toBeNull();
+    expect(resp.headers.get('trailer')).toBeNull();
+    expect(resp.headers.get('upgrade')).toBeNull();
+
+    // standard headers pass through
+    expect(resp.headers.get('content-type')).toBe('application/json');
+    expect(resp.headers.get('server')).toBe('nginx');
+    expect(resp.headers.get('date')).toBe('Wed, 08 Jul 2026 00:00:00 GMT');
+    expect(resp.headers.get('vary')).toBe('Accept-Encoding');
     expect(resp.headers.get('x-custom')).toBe('passthrough');
+  });
+
+  it('passes transfer-encoding through for streaming (SSE) responses', async () => {
+    const streamServer = Bun.serve({
+      port: 0,
+      fetch() {
+        return new Response(
+          new ReadableStream({
+            async start(controller) {
+              controller.enqueue(new TextEncoder().encode('chunk1\n'));
+              await new Promise(r => setTimeout(r, 50));
+              controller.enqueue(new TextEncoder().encode('chunk2\n'));
+              controller.close();
+            },
+          }),
+          {
+            headers: {
+              'content-type': 'text/event-stream',
+              'transfer-encoding': 'chunked',
+            },
+          },
+        );
+      },
+    });
+    try {
+      const req = new Request('http://proxy.local/v1/chat/completions', {
+        method: 'POST',
+        body: '{}',
+      });
+      const upstream = makeUpstream({ base_url: `http://localhost:${streamServer.port}` });
+      const resp = await forwardRequest(req, upstream);
+      // ponytail: delayed enqueue forces chunked encoding (immediate close gets content-length'd)
+      expect(resp.headers.get('transfer-encoding')).toBe('chunked');
+      expect(resp.headers.get('content-type')).toBe('text/event-stream');
+      // ponytail: defensive — verify no duplicate transfer-encoding header from proxy/auto-add
+      const teEntries = [...resp.headers].filter(([k]) => k === 'transfer-encoding');
+      expect(teEntries.length).toBe(1);
+    } finally {
+      streamServer.stop();
+    }
   });
 });
 
