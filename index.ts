@@ -173,9 +173,34 @@ async function handleGroupRoute(req: Request, url: URL, groupName: string): Prom
   }
 
   const config = loadConfig();
+
+  // ponytail: 预读 body 以识别流式请求。LLM 请求 body 一次发送（非流式上传），
+  // 用 text() 消费一次即可；JSON 解析失败默认非流式，避免静默掩盖上游错误
+  let isStreaming = false;
+  let bodyText: string | undefined;
+  try {
+    bodyText = await req.text();
+    if (bodyText.length > 1024 * 1024) {
+      logger.warn('proxy', 'Large request body', { bytes: bodyText.length });
+    }
+    try {
+      const parsed = JSON.parse(bodyText);
+      if (parsed && typeof parsed === 'object' && parsed.stream === true) {
+        isStreaming = true;
+      }
+    } catch {
+      logger.warn('proxy', 'Failed to parse request body as JSON, defaulting to non-streaming');
+    }
+  } catch (err) {
+    logger.warn('proxy', 'Failed to read request body', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    bodyText = undefined;
+  }
+
   const upstream = selectUpstream(groupName);
   if (upstream) {
-    return await forwardRequest(req, upstream, groupName);
+    return await forwardRequest(req.method, req.url, req.headers, bodyText, upstream, groupName, isStreaming, req.signal);
   }
 
   // ponytail: 所有 healthy 都不可用时尝试降级——宽限期内转发到最近变 unhealthy 的上游
@@ -186,7 +211,7 @@ async function handleGroupRoute(req: Request, url: URL, groupName: string): Prom
       group: groupName,
       grace_ms: config.degradeGraceMs,
     });
-    return await forwardRequest(req, degraded, groupName, config.degradedRequestTimeout, true);
+    return await forwardRequest(req.method, req.url, req.headers, bodyText, degraded, groupName, false, req.signal, true);
   }
 
   return new Response(

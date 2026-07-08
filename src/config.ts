@@ -16,6 +16,12 @@ export type Config = {
   failure404Threshold: number;
   degradeGraceMs: number;
   degradedRequestTimeout: number;
+  // ponytail: 流式请求空闲超时（两个 chunk 之间的最大间隔）
+  streamIdleTimeout: number;
+  // ponytail: 流式请求总时长硬上限（包含首 token 等待）
+  streamHardTimeout: number;
+  // ponytail: 非流式请求总超时（原硬编码 60s）
+  requestTimeout: number;
 };
 
 function readInt(name: string, fallback: number): number {
@@ -89,6 +95,27 @@ export function loadConfig(): Config {
     process.exit(1);
   }
 
+  // ponytail: 流式空闲超时 10min（两个 chunk 之间的最大间隔）
+  const streamIdleTimeout = readInt('STREAM_IDLE_TIMEOUT', 600_000);
+  if (streamIdleTimeout < 1000) {
+    logger.error('config', `STREAM_IDLE_TIMEOUT must be ≥ 1000ms, got ${streamIdleTimeout}`);
+    process.exit(1);
+  }
+
+  // ponytail: 流式硬上限 30min（总时长）
+  const streamHardTimeout = readInt('STREAM_HARD_TIMEOUT', 1_800_000);
+  if (streamHardTimeout < streamIdleTimeout) {
+    logger.error('config', `STREAM_HARD_TIMEOUT (${streamHardTimeout}) must be ≥ STREAM_IDLE_TIMEOUT (${streamIdleTimeout})`);
+    process.exit(1);
+  }
+
+  // ponytail: 非流式请求总超时 60s（原硬编码值）
+  const requestTimeout = readInt('REQUEST_TIMEOUT', 60_000);
+  if (requestTimeout < 100) {
+    logger.error('config', `REQUEST_TIMEOUT must be ≥ 100ms, got ${requestTimeout}`);
+    process.exit(1);
+  }
+
   return {
     port,
     hostPort,
@@ -102,5 +129,8 @@ export function loadConfig(): Config {
     failure404Threshold,
     degradeGraceMs,
     degradedRequestTimeout,
+    streamIdleTimeout,
+    streamHardTimeout,
+    requestTimeout,
   };
 }
