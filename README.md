@@ -37,7 +37,7 @@ docker compose up -d
 docker compose logs -f
 ```
 
-预构建镜像：`ghcr.io/vixalie/upstream-cluster:0.1.0`，版本号跟随 git tag。
+预构建镜像：`ghcr.io/vixalie/upstream-cluster:0.2.0`，版本号跟随 git tag。
 
 访问：
 
@@ -85,7 +85,7 @@ curl -X POST http://localhost:8000/admin/upstreams \
 
 项目使用预构建镜像，托管在 GitHub Container Registry：
 
-- 镜像：`ghcr.io/vixalie/upstream-cluster:0.1.0`
+- 镜像：`ghcr.io/vixalie/upstream-cluster:0.2.0`
 - compose 文件已默认使用该镜像（无需本地 `docker build`）
 
 ### 端口映射
