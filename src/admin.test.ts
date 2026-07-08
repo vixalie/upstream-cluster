@@ -328,6 +328,8 @@ function makeUpstream(overrides: Partial<Parameters<typeof db.createUpstream>[0]
     healthy: 1 as 0 | 1,
     health_check_path: '/v1/models',
     consecutive_success: 3,
+    consecutive_404: 0,
+    unhealthy_at: null as string | null,
     last_health_check: null as string | null,
     last_error: '',
     deleted_at: null as string | null,

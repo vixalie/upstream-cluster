@@ -34,6 +34,8 @@ function makeUpstream(overrides: Partial<Upstream> = {}): Upstream {
     healthy: 1,
     health_check_path: '/v1/models',
     consecutive_success: 3,
+    consecutive_404: 0,
+    unhealthy_at: null,
     last_health_check: null,
     last_error: '',
     deleted_at: null,

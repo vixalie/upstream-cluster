@@ -13,6 +13,9 @@ export type Config = {
   healthCheckTimeout: number;
   recoveryThreshold: number;
   startupCheckTimeout: number;
+  failure404Threshold: number;
+  degradeGraceMs: number;
+  degradedRequestTimeout: number;
 };
 
 function readInt(name: string, fallback: number): number {
@@ -73,6 +76,19 @@ export function loadConfig(): Config {
 
   const startupCheckTimeout = readInt('STARTUP_CHECK_TIMEOUT', 0);
 
+  // ponytail: 404 连续阈值默认 3，0=禁用降级回到旧行为（立即标记 unhealthy）
+  const failure404Threshold = readInt('FAILURE_404_THRESHOLD', 3);
+
+  // ponytail: 降级宽限窗口默认 120s（2 分钟）——首次变 unhealthy 后窗口期内允许降级
+  const degradeGraceMs = readInt('DEGRADE_GRACE_MS', 120_000);
+
+  // ponytail: 降级请求总超时默认 5s——上游已不可靠，快速失败优于长等待
+  const degradedRequestTimeout = readInt('DEGRADED_REQUEST_TIMEOUT', 5000);
+  if (degradedRequestTimeout < 100) {
+    logger.error('config', `DEGRADED_REQUEST_TIMEOUT must be ≥ 100ms, got ${degradedRequestTimeout}`);
+    process.exit(1);
+  }
+
   return {
     port,
     hostPort,
@@ -83,5 +99,8 @@ export function loadConfig(): Config {
     healthCheckTimeout,
     recoveryThreshold,
     startupCheckTimeout,
+    failure404Threshold,
+    degradeGraceMs,
+    degradedRequestTimeout,
   };
 }

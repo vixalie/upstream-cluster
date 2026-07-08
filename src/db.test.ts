@@ -12,7 +12,10 @@ import {
   deleteUpstream,
   markUpstreamHealth,
   updateSuccessCountAtomic,
+  update404CountAtomic,
+  reset404Count,
   resetAllConsecutiveSuccess,
+  listDegradedCandidates,
   getGroup,
   listGroups,
   createGroup,
@@ -53,6 +56,8 @@ function makeUpstream(overrides: Partial<Upstream> = {}): Upstream {
     healthy: 1,
     health_check_path: '/v1/models',
     consecutive_success: 0,
+    consecutive_404: 0,
+    unhealthy_at: null,
     last_health_check: null,
     last_error: '',
     deleted_at: null,
@@ -167,6 +172,124 @@ describe('markUpstreamHealth', () => {
     const fetched = getUpstream(u.id);
     expect(fetched!.healthy).toBe(0);
     expect(fetched!.last_error).toBe('connect refused');
+  });
+
+  it('sets unhealthy_at on healthy→unhealthy transition', () => {
+    const u = makeUpstream({ healthy: 1 });
+    createUpstream(u);
+    expect(getUpstream(u.id)!.unhealthy_at).toBeNull();
+    markUpstreamHealth(u.id, false, 'boom');
+    expect(getUpstream(u.id)!.unhealthy_at).not.toBeNull();
+    const firstAt = getUpstream(u.id)!.unhealthy_at;
+    // 再次 markUpstreamHealth(false) 不应覆盖 unhealthy_at
+    markUpstreamHealth(u.id, false, 'boom2');
+    expect(getUpstream(u.id)!.unhealthy_at).toBe(firstAt);
+  });
+
+  it('clears unhealthy_at on unhealthy→healthy transition', () => {
+    const u = makeUpstream({ healthy: 1 });
+    createUpstream(u);
+    markUpstreamHealth(u.id, false, 'boom');
+    expect(getUpstream(u.id)!.unhealthy_at).not.toBeNull();
+    markUpstreamHealth(u.id, true);
+    expect(getUpstream(u.id)!.unhealthy_at).toBeNull();
+  });
+
+  it('resets consecutive_404 on health change in either direction', () => {
+    const u = makeUpstream({ healthy: 1, consecutive_404: 2 });
+    createUpstream(u);
+    markUpstreamHealth(u.id, false);
+    expect(getUpstream(u.id)!.consecutive_404).toBe(0);
+    update404CountAtomic(u.id);
+    update404CountAtomic(u.id);
+    markUpstreamHealth(u.id, true);
+    expect(getUpstream(u.id)!.consecutive_404).toBe(0);
+  });
+});
+
+describe('update404CountAtomic', () => {
+  it('returns the new incremented count', () => {
+    const u = makeUpstream();
+    createUpstream(u);
+    expect(update404CountAtomic(u.id)).toBe(1);
+    expect(update404CountAtomic(u.id)).toBe(2);
+    expect(update404CountAtomic(u.id)).toBe(3);
+    const fetched = getUpstream(u.id);
+    expect(fetched!.consecutive_404).toBe(3);
+    expect(fetched!.consecutive_success).toBe(0);
+  });
+
+  it('resets consecutive_success to 0 on increment', () => {
+    const u = makeUpstream({ consecutive_success: 5 });
+    createUpstream(u);
+    update404CountAtomic(u.id);
+    expect(getUpstream(u.id)!.consecutive_success).toBe(0);
+  });
+
+  it('returns 0 when upstream id does not exist', () => {
+    expect(update404CountAtomic('nonexistent')).toBe(0);
+  });
+});
+
+describe('reset404Count', () => {
+  it('zeros consecutive_404', () => {
+    const u = makeUpstream();
+    createUpstream(u);
+    update404CountAtomic(u.id);
+    update404CountAtomic(u.id);
+    reset404Count(u.id);
+    expect(getUpstream(u.id)!.consecutive_404).toBe(0);
+  });
+});
+
+describe('listDegradedCandidates', () => {
+  // ponytail: 用 SQLite 的 datetime() 而不是 JavaScript ISO 字符串——保证格式与 datetime('now') 一致
+  function setUnhealthyAt(id: string, expr: string): void {
+    getDb().run(`UPDATE upstreams SET unhealthy_at = ${expr} WHERE id = ?`, [id]);
+  }
+
+  it('returns unhealthy active upstreams within grace window', () => {
+    const recent = makeUpstream({ name: 'recent', healthy: 0 });
+    const old = makeUpstream({ name: 'old', healthy: 0 });
+    const active = makeUpstream({ name: 'active', healthy: 1 });
+    const deleted = makeUpstream({ name: 'deleted', healthy: 0 });
+    const inactive = makeUpstream({ name: 'inactive', healthy: 0 });
+    createUpstream(recent);
+    createUpstream(old);
+    createUpstream(active);
+    createUpstream(deleted);
+    createUpstream(inactive);
+    setUnhealthyAt(recent.id, `datetime('now', '-5 seconds')`);
+    setUnhealthyAt(old.id, `datetime('now', '-5 minutes')`);
+    setUnhealthyAt(deleted.id, `datetime('now', '-5 seconds')`);
+    setUnhealthyAt(inactive.id, `datetime('now', '-5 seconds')`);
+    getDb().run(`UPDATE upstreams SET deleted_at = datetime('now') WHERE id = ?`, [deleted.id]);
+    getDb().run(`UPDATE upstreams SET is_active = 0 WHERE id = ?`, [inactive.id]);
+
+    const candidates = listDegradedCandidates('default', 60_000);
+    expect(candidates.map(u => u.name)).toEqual(['recent']);
+  });
+
+  it('returns candidates sorted by unhealthy_at DESC', () => {
+    const u1 = makeUpstream({ name: 'u1', healthy: 0 });
+    const u2 = makeUpstream({ name: 'u2', healthy: 0 });
+    createUpstream(u1);
+    createUpstream(u2);
+    setUnhealthyAt(u1.id, `datetime('now', '-20 seconds')`);
+    setUnhealthyAt(u2.id, `datetime('now', '-5 seconds')`);
+    const candidates = listDegradedCandidates('default', 60_000);
+    expect(candidates.map(u => u.name)).toEqual(['u2', 'u1']);
+  });
+
+  it('returns empty list when no degraded candidates', () => {
+    expect(listDegradedCandidates('default', 60_000)).toEqual([]);
+  });
+
+  it('respects grace window cutoff', () => {
+    const u = makeUpstream({ name: 'stale', healthy: 0 });
+    createUpstream(u);
+    setUnhealthyAt(u.id, `datetime('now', '-5 minutes')`);
+    expect(listDegradedCandidates('default', 60_000)).toEqual([]);
   });
 });
 

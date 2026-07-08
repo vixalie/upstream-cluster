@@ -28,6 +28,8 @@ function makeUpstream(overrides: Partial<Upstream> = {}): Upstream {
     healthy: 1,
     health_check_path: '/v1/models',
     consecutive_success: 3,
+    consecutive_404: 0,
+    unhealthy_at: null,
     last_health_check: null,
     last_error: '',
     deleted_at: null,
@@ -131,5 +133,44 @@ describe('forwardRequest — error handling (Mode B: unreachable address)', () =
     const upstream = makeUpstream({ base_url: 'http://127.0.0.1:1' });
     const resp = await forwardRequest(req, upstream);
     expect(resp.status).toBe(502);
+  });
+});
+
+describe('forwardRequest — degraded routing', () => {
+  let server: ReturnType<typeof Bun.serve>;
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    });
+  });
+  afterAll(() => server.stop());
+
+  it('adds X-Upstream-Degraded header when degraded=true', async () => {
+    const req = new Request('http://proxy.local/v1/chat/completions', {
+      method: 'POST',
+      body: '{}',
+    });
+    const upstream = makeUpstream({
+      base_url: `http://localhost:${server.port}`,
+      name: 'degraded-up',
+    });
+    const resp = await forwardRequest(req, upstream, 'default', 5000, true);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('X-Upstream-Degraded')).toBe('true');
+  });
+
+  it('does not add X-Upstream-Degraded header when degraded=false', async () => {
+    const req = new Request('http://proxy.local/v1/chat/completions', {
+      method: 'POST',
+      body: '{}',
+    });
+    const upstream = makeUpstream({ base_url: `http://localhost:${server.port}` });
+    const resp = await forwardRequest(req, upstream);
+    expect(resp.headers.get('X-Upstream-Degraded')).toBeNull();
   });
 });

@@ -22,6 +22,7 @@ afterAll(() => {
     const db = getDb();
     db.exec('DELETE FROM upstreams');
     process.env.RECOVERY_THRESHOLD = '3';
+    process.env.FAILURE_404_THRESHOLD = '3';
   });
 
   function makeUpstream(overrides: Partial<Upstream> = {}): Upstream {
@@ -37,6 +38,8 @@ afterAll(() => {
     healthy: 0,
     health_check_path: '/v1/models',
     consecutive_success: 0,
+    consecutive_404: 0,
+    unhealthy_at: null,
     last_health_check: null,
     last_error: '',
     deleted_at: null,
@@ -102,6 +105,107 @@ describe('checkUpstream', () => {
     const fetched = getUpstream(u.id);
     expect(fetched!.healthy).toBe(0);
     expect(fetched!.last_error).toContain('connect refused');
+  });
+
+  it('single 404 does not mark unhealthy, increments consecutive_404', async () => {
+    const u = makeUpstream({ healthy: 1 });
+    createUpstream(u);
+    await checkUpstream(u, mockFetch(async () => new Response('not found', { status: 404 })));
+    const fetched = getUpstream(u.id);
+    expect(fetched!.healthy).toBe(1);
+    expect(fetched!.consecutive_404).toBe(1);
+    expect(fetched!.consecutive_success).toBe(0);
+  });
+
+  it('3 consecutive 404 marks unhealthy and sets unhealthy_at', async () => {
+    const u = makeUpstream({ healthy: 1 });
+    createUpstream(u);
+    const notFound = mockFetch(async () => new Response('not found', { status: 404 }));
+    await checkUpstream(u, notFound);
+    await checkUpstream(getUpstream(u.id)!, notFound);
+    // 第 2 次后计数应为 2
+    expect(getUpstream(u.id)!.consecutive_404).toBe(2);
+    expect(getUpstream(u.id)!.healthy).toBe(1);
+    // 第 3 次触发 markUpstreamHealth 重置计数并标记 unhealthy
+    await checkUpstream(getUpstream(u.id)!, notFound);
+    const fetched = getUpstream(u.id);
+    expect(fetched!.healthy).toBe(0);
+    expect(fetched!.consecutive_404).toBe(0);
+    expect(fetched!.last_error).toContain('连续 3 次 404');
+    expect(fetched!.unhealthy_at).not.toBeNull();
+  });
+
+  it('healthy_at is not overwritten by subsequent checks', async () => {
+    const u = makeUpstream({ healthy: 1 });
+    createUpstream(u);
+    const notFound = mockFetch(async () => new Response('not found', { status: 404 }));
+    await checkUpstream(u, notFound);
+    await checkUpstream(getUpstream(u.id)!, notFound);
+    await checkUpstream(getUpstream(u.id)!, notFound);
+    const firstUnhealthyAt = getUpstream(u.id)!.unhealthy_at;
+    // 继续第 4 次 404 不应更新 unhealthy_at
+    await checkUpstream(getUpstream(u.id)!, notFound);
+    const fetched = getUpstream(u.id);
+    expect(fetched!.unhealthy_at).toBe(firstUnhealthyAt);
+  });
+
+  it('after unhealthy, 200 incrementally recovers via consecutive_success', async () => {
+    process.env.RECOVERY_THRESHOLD = '2';
+    const u = makeUpstream({ healthy: 1, consecutive_404: 3 });
+    createUpstream(u);
+    // 先通过 markUpstreamHealth 标记 unhealthy（模拟连续 3 次 404 已触发）
+    const { markUpstreamHealth } = await import('./db');
+    markUpstreamHealth(u.id, false, '连续 3 次 404');
+    expect(getUpstream(u.id)!.healthy).toBe(0);
+
+    const ok = mockFetch(async () => new Response('ok', { status: 200 }));
+    await checkUpstream(getUpstream(u.id)!, ok);
+    expect(getUpstream(u.id)!.healthy).toBe(0);
+    expect(getUpstream(u.id)!.consecutive_success).toBe(1);
+    expect(getUpstream(u.id)!.unhealthy_at).not.toBeNull();
+
+    await checkUpstream(getUpstream(u.id)!, ok);
+    const fetched = getUpstream(u.id);
+    expect(fetched!.healthy).toBe(1);
+    expect(fetched!.unhealthy_at).toBeNull();
+  });
+
+  it('5xx immediately marks unhealthy and is not treated as 404', async () => {
+    const u = makeUpstream({ healthy: 1 });
+    createUpstream(u);
+    await checkUpstream(u, mockFetch(async () => new Response('error', { status: 502 })));
+    const fetched = getUpstream(u.id);
+    expect(fetched!.healthy).toBe(0);
+    expect(fetched!.consecutive_404).toBe(0);
+    expect(fetched!.last_error).toContain('HTTP 502');
+  });
+
+  it('404 resets consecutive_success to 0', async () => {
+    process.env.RECOVERY_THRESHOLD = '3';
+    const u = makeUpstream({ healthy: 1, consecutive_success: 2 });
+    createUpstream(u);
+    await checkUpstream(u, mockFetch(async () => new Response('not found', { status: 404 })));
+    const fetched = getUpstream(u.id);
+    expect(fetched!.consecutive_success).toBe(0);
+  });
+
+  it('200 resets consecutive_404 to 0 atomically', async () => {
+    const u = makeUpstream({ healthy: 1, consecutive_404: 2 });
+    createUpstream(u);
+    await checkUpstream(u, mockFetch(async () => new Response('ok', { status: 200 })));
+    const fetched = getUpstream(u.id);
+    expect(fetched!.consecutive_404).toBe(0);
+    expect(fetched!.consecutive_success).toBe(1);
+  });
+
+  it('FAILURE_404_THRESHOLD=0 falls back to immediate mark unhealthy on 404', async () => {
+    process.env.FAILURE_404_THRESHOLD = '0';
+    const u = makeUpstream({ healthy: 1 });
+    createUpstream(u);
+    await checkUpstream(u, mockFetch(async () => new Response('not found', { status: 404 })));
+    const fetched = getUpstream(u.id);
+    expect(fetched!.healthy).toBe(0);
+    expect(fetched!.last_error).toContain('HTTP 404');
   });
 });
 

@@ -10,6 +10,8 @@ export type Upstream = {
   healthy: 0 | 1;
   health_check_path: string;
   consecutive_success: number;
+  consecutive_404: number;
+  unhealthy_at: string | null;
   last_health_check: string | null;
   last_error: string;
   deleted_at: string | null;

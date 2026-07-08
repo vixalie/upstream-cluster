@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0. See LICENSE for details.
 import { initDb, migrateGroups, getGroup } from './src/db';
 import { startHealthCheckLoop, firstCheckDone, firstCheckResolved } from './src/health';
-import { selectUpstream } from './src/balancer';
+import { selectUpstream, selectDegradedUpstream } from './src/balancer';
 import { forwardRequest } from './src/proxy';
 import { handleAdminRequest } from './src/admin';
 import { requireGroupAccess, requireAdminPage } from './src/auth';
@@ -172,13 +172,25 @@ async function handleGroupRoute(req: Request, url: URL, groupName: string): Prom
     );
   }
 
+  const config = loadConfig();
   const upstream = selectUpstream(groupName);
-  if (!upstream) {
-    return new Response(
-      JSON.stringify({ error: { message: 'No healthy upstream', type: 'server_error', code: 503 } }),
-      { status: 503, headers: { 'content-type': 'application/json' } },
-    );
+  if (upstream) {
+    return await forwardRequest(req, upstream, groupName);
   }
 
-  return await forwardRequest(req, upstream, groupName);
+  // ponytail: 所有 healthy 都不可用时尝试降级——宽限期内转发到最近变 unhealthy 的上游
+  const degraded = selectDegradedUpstream(groupName, config.degradeGraceMs);
+  if (degraded) {
+    logger.warn('proxy', 'degraded routing', {
+      upstream: degraded.name,
+      group: groupName,
+      grace_ms: config.degradeGraceMs,
+    });
+    return await forwardRequest(req, degraded, groupName, config.degradedRequestTimeout, true);
+  }
+
+  return new Response(
+    JSON.stringify({ error: { message: 'No healthy upstream', type: 'server_error', code: 503 } }),
+    { status: 503, headers: { 'content-type': 'application/json' } },
+  );
 }

@@ -15,7 +15,6 @@ import {
 import { manualCheck } from './health';
 import type { Upstream, Group } from './types';
 import * as logger from './logger';
-import * as logger from './logger';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -54,6 +53,8 @@ function upstreamView(u: Upstream) {
     healthy: u.healthy,
     health_check_path: u.health_check_path,
     consecutive_success: u.consecutive_success,
+    consecutive_404: u.consecutive_404,
+    unhealthy_at: u.unhealthy_at,
     last_health_check: u.last_health_check,
     last_error: u.last_error,
     created_at: u.created_at,
@@ -209,6 +210,8 @@ async function handleCreateUpstream(req: Request): Promise<Response> {
     healthy: 0,
     health_check_path: (body.health_check_path as string) || '/v1/models',
     consecutive_success: 0,
+    consecutive_404: 0,
+    unhealthy_at: null,
     last_health_check: null,
     last_error: '',
     deleted_at: null,

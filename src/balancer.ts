@@ -1,4 +1,4 @@
-import { listHealthyUpstreams } from './db';
+import { listHealthyUpstreams, listDegradedCandidates } from './db';
 import type { Upstream } from './types';
 
 export function selectUpstream(group: string): Upstream | null {
@@ -9,6 +9,11 @@ export function selectUpstream(group: string): Upstream | null {
   const topTier = upstreams.filter((u) => u.priority === maxPriority);
 
   return selectWeighted(topTier);
+}
+
+export function selectDegradedUpstream(group: string, graceMs: number): Upstream | null {
+  const candidates = listDegradedCandidates(group, graceMs);
+  return candidates[0] ?? null;
 }
 
 function selectWeighted(upstreams: Upstream[]): Upstream {

@@ -23,6 +23,8 @@ export async function forwardRequest(
   req: Request,
   upstream: Upstream,
   groupName?: string,
+  requestTimeoutMs = 60_000,
+  degraded = false,
 ): Promise<Response> {
   const url = new URL(req.url);
   // ponytail: 分组路由 (/:group/v1/*) 需要 strip group 段再拼到 upstream.base_url
@@ -35,7 +37,7 @@ export async function forwardRequest(
   const headers = buildRequestHeaders(req, upstream);
   const controller = new AbortController();
   req.signal.addEventListener('abort', () => controller.abort(), { once: true });
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]);
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(requestTimeoutMs)]);
   const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : req.body;
 
   const start = Date.now();
@@ -44,6 +46,7 @@ export async function forwardRequest(
     path: url.pathname,
     upstream: upstream.name,
     base_url: upstream.base_url,
+    degraded,
   });
 
   try {
@@ -60,10 +63,15 @@ export async function forwardRequest(
       upstream: upstream.name,
       status: resp.status,
       duration,
+      degraded,
     });
+    const responseHeaders = filterResponseHeaders(resp.headers);
+    if (degraded) {
+      responseHeaders.set('X-Upstream-Degraded', 'true');
+    }
     return new Response(resp.body, {
       status: resp.status,
-      headers: filterResponseHeaders(resp.headers),
+      headers: responseHeaders,
     });
   } catch (err) {
     const duration = Date.now() - start;
